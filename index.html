@@ -703,7 +703,6 @@ import { TAROT_CARDS, drawTarotCards } from './tarot.js';
 import { TAROT_STUDY } from './tarot-study.js';
 import { initFairy } from './fairy.js';
 import { initGrimoire } from './grimoire.js';
-import { initHealth } from './health.js';
 /* CONFIGURACIÓN: URL y clave pública de TU proyecto Supabase. Nunca pongas aquí service_role. */
 const SUPABASE_URL = 'https://qykrjqyrjltxyelbybvl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_GX9Uk67nW__qAJke1Qv3zA_4BjT3dF_';
@@ -724,7 +723,9 @@ const recoveryQueryParams = new URLSearchParams(location.search);
 let isPasswordRecovery = recoveryHashParams.get('type') === 'recovery' || recoveryQueryParams.get('type') === 'recovery';
 const fairyModule = initFairy({ supabase, getUserId: () => session?.user?.id });
 const grimoireModule = initGrimoire({ supabase, getUserId: () => session?.user?.id, toast });
-const healthModule = initHealth({ supabase, getUserId: () => session?.user?.id, toast });
+// Salud se carga aparte: si falta health.js, el resto de la app sigue funcionando.
+let healthModule = { onOpen(){ toast('Salud no está disponible: no se encuentra health.js en el servidor'); }, reset(){} };
+import('./health.js').then(m => { healthModule = m.initHealth({ supabase, getUserId: () => session?.user?.id, toast }); }).catch(err => console.error('No se pudo cargar health.js', err));
 
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
 function showLogin(msg=''){ healthModule.reset(); isPasswordRecovery=false; $('#login').classList.remove('hidden');$('#login').style.display='grid';$('#app').hidden=true;$('#nav').hidden=true;$('#loginForm').style.display='block';$('#recoveryForm').style.display='none';if(msg)$('#login-status').textContent=msg}
