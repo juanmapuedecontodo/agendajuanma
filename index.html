@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=Kalam:wght@300;400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./fairy.css">
 <link rel="stylesheet" href="./grimoire.css">
+<link rel="stylesheet" href="./health.css">
 <style>
 :root{--forest:#501d5b;--forest2:#68436f;--moss:#8a6591;--sage:#b9a1bd;--paper:#f1eadb;--paper2:#e8deca;--ink:#342f29;--muted:#827968;--gold:#b99a62;--plum:#59445e;--rose:#b77d78;--line:rgba(76,65,49,.16);--shadow:0 14px 40px rgba(43,39,30,.12);--radius:20px}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#e6ddc9 0,transparent 42%),linear-gradient(135deg,#e9e0ce,#f4eddf 60%,#e7decd);color:var(--ink);font-family:"DM Sans",sans-serif;min-height:100vh}
@@ -667,6 +668,10 @@ input,select,textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;bor
 
 </section>
 
+  <section class="view" id="view-health">
+   <div id="healthApp"></div>
+  </section>
+
   <section class="view" id="view-settings">
    <div class="section-head"><div><h2>El rincón de los ajustes</h2><p>Pequeñas preferencias del grimorio.</p></div></div>
    <div class="grid"><article class="card span-6"><h3>Preferencias</h3><div class="field"><label>Primer día de la semana</label><select id="firstDay"><option value="1">Lunes</option><option value="0">Domingo</option></select></div><button class="btn primary" id="saveSettings">Guardar preferencias</button></article><article class="card span-6"><h3>Copias y sesión</h3><p>Descarga tus datos básicos en formato JSON para conservar una copia.</p><button class="btn" id="exportBtn">⇩ Exportar datos</button><button class="btn danger" id="logoutBtn" style="margin-left:6px">Salir</button></article><article class="card span-12"><h3>Imágenes del grimorio</h3><p class="tiny">En el HTML puedes sustituir URL_IMAGEN_CABECERA por una dirección de imagen propia. También puedes añadir fondos a las tarjetas sin cambiar la lógica.</p></article></div>
@@ -687,6 +692,7 @@ input,select,textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;bor
  <button data-go="fairy"><span class="ico">✧</span><span>Hada</span></button>
  <button data-go="grimoire"><span class="ico">✧</span><span>Grimorio</span></button>
  <button data-go="tarot"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M9 14c1.5-1 4.5-1 6 0M12 8v2"/></svg></span><span>Tarot</span></button>
+ <button data-go="health"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1.2-2.2 1.6 4 1.2-1.8H16"/></svg></span><span>Salud</span></button>
  <button data-go="settings"><span class="ico">⚙</span><span>Ajustes</span></button>
 </nav>
 <div class="modal-wrap" id="modalWrap"><div class="modal"><div class="row"><h2 id="modalTitle">Nueva entrada</h2><button class="iconbtn" id="modalClose">✕</button></div><form id="entryForm"><div id="formFields"></div><div class="modal-foot"><button type="button" class="btn" id="cancelModal">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div></form></div></div>
@@ -697,6 +703,7 @@ import { TAROT_CARDS, drawTarotCards } from './tarot.js';
 import { TAROT_STUDY } from './tarot-study.js';
 import { initFairy } from './fairy.js';
 import { initGrimoire } from './grimoire.js';
+import { initHealth } from './health.js';
 /* CONFIGURACIÓN: URL y clave pública de TU proyecto Supabase. Nunca pongas aquí service_role. */
 const SUPABASE_URL = 'https://qykrjqyrjltxyelbybvl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_GX9Uk67nW__qAJke1Qv3zA_4BjT3dF_';
@@ -717,9 +724,10 @@ const recoveryQueryParams = new URLSearchParams(location.search);
 let isPasswordRecovery = recoveryHashParams.get('type') === 'recovery' || recoveryQueryParams.get('type') === 'recovery';
 const fairyModule = initFairy({ supabase, getUserId: () => session?.user?.id });
 const grimoireModule = initGrimoire({ supabase, getUserId: () => session?.user?.id, toast });
+const healthModule = initHealth({ supabase, getUserId: () => session?.user?.id, toast });
 
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
-function showLogin(msg=''){ isPasswordRecovery=false; $('#login').classList.remove('hidden');$('#login').style.display='grid';$('#app').hidden=true;$('#nav').hidden=true;$('#loginForm').style.display='block';$('#recoveryForm').style.display='none';if(msg)$('#login-status').textContent=msg}
+function showLogin(msg=''){ healthModule.reset(); isPasswordRecovery=false; $('#login').classList.remove('hidden');$('#login').style.display='grid';$('#app').hidden=true;$('#nav').hidden=true;$('#loginForm').style.display='block';$('#recoveryForm').style.display='none';if(msg)$('#login-status').textContent=msg}
 function showPasswordRecovery(msg='Estás recuperando el acceso. Escribe y confirma tu nueva contraseña.'){ isPasswordRecovery=true; $('#login').classList.remove('hidden');$('#login').style.display='grid';$('#app').hidden=true;$('#nav').hidden=true;$('#loginForm').style.display='none';$('#recoveryForm').style.display='block';$('#login-status').textContent=msg; }
 function showApp(){ $('#login').style.display='none';$('#app').hidden=false;$('#nav').hidden=false; }
 async function boot(){
@@ -797,7 +805,7 @@ async function loadAll(){
  }catch(err){console.error(err);toast('No se pudieron cargar los datos: '+err.message)}
 }
 function renderAll(){renderHome();renderCalendar();renderTasks();renderEconomy();renderWork();renderBirthdays()}
-function go(view){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('#view-'+view)?.classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.go===view));if(view==='agenda')renderCalendar();if(view==='grimoire')grimoireModule.onOpen();window.scrollTo({top:0,behavior:'smooth'})}
+function go(view){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('#view-'+view)?.classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.go===view));if(view==='agenda')renderCalendar();if(view==='grimoire')grimoireModule.onOpen();if(view==='health')healthModule.onOpen();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
 $('#searchOpen').onclick=()=>go('search');
 $('#quickAdd').onclick=()=>openForm('event');
