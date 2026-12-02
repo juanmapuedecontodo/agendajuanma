@@ -151,7 +151,7 @@ function xLabels(days, i, slot, week, today, cx, yBase) {
 }
 const tip = r => `${fmtShort(r.sleep_date)} · ${fmtDur(r.dur)} · ${r.bed} → ${r.wake} · ${QUALITY[r.quality].label}`;
 
-export function durationChart(days, byDate, width, today, week) {
+export function durationChart(days, byDate, width, today, week, type = 'bars') {
   const H = 230, L = 36, R = 10, T = 16, B = week ? 42 : 30, max = 12;
   const iw = width - L - R, ih = H - T - B, n = days.length, slot = iw / n, bw = Math.min(30, slot * 0.64);
   const y = v => T + ih - (v / max) * ih;
@@ -163,13 +163,18 @@ export function durationChart(days, byDate, width, today, week) {
     const cx = L + slot * i + slot / 2, r = byDate[d];
     if (r) {
       const hh = Math.min(r.dur / 60, max);
-      s += `<rect x="${cx - bw / 2}" y="${y(hh)}" width="${bw}" height="${y(0) - y(hh)}" rx="4" fill="${QUALITY[r.quality].color}"><title>${esc(tip(r))}</title></rect>`;
-      if (week) s += `<text x="${cx}" y="${y(hh) - 4}" text-anchor="middle" class="hs-strong">${fmtH(r.dur)}</text>`;
+      if (type !== 'lines') s += `<rect x="${cx - bw / 2}" y="${y(hh)}" width="${bw}" height="${y(0) - y(hh)}" rx="4" fill="${QUALITY[r.quality].color}" opacity="${type === 'both' ? .4 : 1}"><title>${esc(tip(r))}</title></rect>`;
+      if (week) s += `<text x="${cx}" y="${y(hh) - (type === 'bars' ? 4 : 9)}" text-anchor="middle" class="hs-strong">${fmtH(r.dur)}</text>`;
     } else {
       s += `<circle cx="${cx}" cy="${y(0) - 3}" r="2" fill="#b9a1bd" opacity=".7"/>`;
     }
     s += xLabels(days, i, slot, week, today, cx, H - B);
   });
+  if (type !== 'bars') {
+    const pts = days.map((d, i) => byDate[d] ? { r: byDate[d], x: L + slot * i + slot / 2, y: y(Math.min(byDate[d].dur / 60, max)) } : null).filter(Boolean);
+    if (pts.length > 1) s += `<polyline points="${pts.map(p => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="#80608d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+    pts.forEach(p => { s += `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${QUALITY[p.r.quality].color}" stroke="#fbf6eb" stroke-width="1.5"><title>${esc(tip(p.r))}</title></circle>`; });
+  }
   return s + '</svg>';
 }
 
@@ -197,7 +202,7 @@ export function windowChart(days, byDate, width, today, week) {
 export function initHealth({ supabase, getUserId, toast }) {
   let root = null, modal = null, loaded = false, loading = false;
   let sleepLogs = [], meds = [], medLogs = [], logKeys = new Set();
-  let tab = 'sleep', sleepMode = 'week', sleepAnchor = todayStr();
+  let tab = 'sleep', sleepMode = 'week', chartType = 'bars', sleepAnchor = todayStr();
   let medMonth = todayStr().slice(0, 7), medSel = todayStr();
   let form = null; // { kind, rec }
 
@@ -218,7 +223,8 @@ export function initHealth({ supabase, getUserId, toast }) {
         <article class="card span-4"><h3>Tus horas habituales</h3><div id="hsHabit"></div></article>
         <article class="card span-12">
           <div class="row"><div class="tabs"><button class="active" data-hs-mode="week" type="button">Semana</button><button data-hs-mode="month" type="button">Mes</button></div><div class="row"><button class="btn small" data-hs-nav="-1" type="button">‹</button><strong class="hand" id="hsLabel"></strong><button class="btn small" data-hs-nav="1" type="button">›</button></div></div>
-          <h3 style="margin-top:14px">Horas dormidas</h3>
+          <div class="row" style="margin-top:14px"><h3 style="margin:0">Horas dormidas</h3><div class="tabs"><button class="active" data-hs-chart="bars" type="button">Barras</button><button data-hs-chart="lines" type="button">Líneas</button><button data-hs-chart="both" type="button">Ambas</button></div></div>
+          <div style="height:8px"></div>
           <div class="hs-chart" id="hsChartDur"></div>
           <div class="hs-legend"><span><i style="background:#779879"></i>Bien</span><span><i style="background:#d3a84f"></i>Regular</span><span><i style="background:#b85c57"></i>Mal</span><span><i style="background:#b9a1bd"></i>Sin registro</span></div>
         </article>
@@ -311,7 +317,7 @@ export function initHealth({ supabase, getUserId, toast }) {
     ['#hsChartDur', '#hsChartWin'].forEach(sel => {
       const host = $(sel); const base = Math.max(host.clientWidth || 340, 300);
       const w = week ? base : Math.max(base, days.length * 17 + 50);
-      host.innerHTML = (sel === '#hsChartDur' ? durationChart : windowChart)(days, byDate, w, today, week);
+      host.innerHTML = sel === '#hsChartDur' ? durationChart(days, byDate, w, today, week, chartType) : windowChart(days, byDate, w, today, week);
     });
   }
   function renderProfile(a) {
@@ -394,6 +400,7 @@ export function initHealth({ supabase, getUserId, toast }) {
     $('#hsSleep').classList.toggle('hidden', tab !== 'sleep');
     $('#hsMeds').classList.toggle('hidden', tab !== 'meds');
     root.querySelectorAll('[data-hs-mode]').forEach(b => b.classList.toggle('active', b.dataset.hsMode === sleepMode));
+    root.querySelectorAll('[data-hs-chart]').forEach(b => b.classList.toggle('active', b.dataset.hsChart === chartType));
     if (tab === 'sleep') renderSleep(); else renderMeds();
   }
 
@@ -405,6 +412,7 @@ export function initHealth({ supabase, getUserId, toast }) {
       if (ds.hsTab) { tab = ds.hsTab; renderAll(); return; }
       if (t.id === 'hsMainBtn') { tab === 'sleep' ? openSleepForm() : openMedForm(); return; }
       if (ds.hsMode) { sleepMode = ds.hsMode; renderAll(); return; }
+      if (ds.hsChart) { chartType = ds.hsChart; renderAll(); return; }
       if (ds.hsNav) {
         const k = Number(ds.hsNav);
         if (sleepMode === 'week') sleepAnchor = addDays(sleepAnchor, 7 * k);
