@@ -39,6 +39,281 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
   const userId = () => getUserId?.();
   const safeUrl = raw => { try { const u=new URL(String(raw||'').trim()); return ['http:','https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
 
+  // ---- La luna (solo cálculo en el navegador; no toca la base de datos) ----
+  // Ancla: luna llena del 24 de diciembre de 2026, 01:28 UTC (Cold Moon, superluna).
+  const MOON_SYNODIC = 29.530588853;
+  // Las lunaciones de este invierno duran unos 29,46 días (24 dic → 22 ene → 20 feb);
+  // se usa ese valor solo para la lista de próximas lunas llenas, para que caigan en su día.
+  const MOON_LUNATION = 29.46;
+  const MOON_FULL_REF = Date.UTC(2026, 11, 24, 1, 28);
+  const MOON_PHASES = [
+    {max: 1.84, name: 'Luna nueva', tip: 'Momento de intenciones: escribe lo que quieres sembrar este ciclo.'},
+    {max: 5.53, name: 'Luna creciente', tip: 'La luna crece: buen momento para rituales de crecimiento y para atraer lo que deseas.'},
+    {max: 9.22, name: 'Cuarto creciente', tip: 'Impulso y decisiones: la tradición lo asocia a superar obstáculos y seguir adelante.'},
+    {max: 12.91, name: 'Gibosa creciente', tip: 'Afina y pule: momento de perseverar y ajustar lo que estás construyendo.'},
+    {max: 16.61, name: 'Luna llena', tip: 'Culminación y gratitud: la tradición lo asocia a cargar objetos, agradecer y celebrar lo conseguido.'},
+    {max: 20.30, name: 'Gibosa menguante', tip: 'Empieza a soltar: agradece lo que el ciclo te ha dado y deja ir lo que sobra.'},
+    {max: 23.99, name: 'Cuarto menguante', tip: 'Soltar y limpiar: momento de rituales de limpieza y de cortar con lo que pesa.'},
+    {max: 27.68, name: 'Luna menguante', tip: 'Descanso y cierre: limpia, ordena y deja el libro listo para la luna nueva.'},
+    {max: 29.54, name: 'Luna nueva', tip: 'Momento de intenciones: escribe lo que quieres sembrar este ciclo.'}
+  ];
+  function moonInfo(date = new Date()) {
+    const days = (date.getTime() - MOON_FULL_REF) / 86400000;
+    const age = ((days + MOON_SYNODIC / 2) % MOON_SYNODIC + MOON_SYNODIC) % MOON_SYNODIC;
+    const illum = Math.round((1 - Math.cos(2 * Math.PI * age / MOON_SYNODIC)) / 2 * 100);
+    const phase = MOON_PHASES.find(p => age < p.max) || MOON_PHASES[0];
+    const fulls = [];
+    let k = Math.floor((date.getTime() - MOON_FULL_REF) / 86400000 / MOON_LUNATION);
+    while (fulls.length < 3) {
+      const d = new Date(MOON_FULL_REF + k * MOON_LUNATION * 86400000);
+      if (d > date) fulls.push(d);
+      k++;
+    }
+    return { age, illum, ...phase, fulls };
+  }
+/* ---- Visor lunar 3D (esfera en canvas 2D) ----
+   La esfera se dibuja en canvas: textura procedural de la luna llena
+   (mares + cráteres con semilla fija, siempre la misma luna), máscara de
+   fase con el terminador suavizado y sombreado esférico (luz del sol
+   desde el lado iluminado + oscurecimiento del limbo). Todo se calcula
+   en el navegador; no toca la base de datos. */
+
+function moonMulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Región iluminada de la luna para una edad dada: arco del limbo por el
+// lado iluminado + elipse del terminador. Reutiliza la misma geometría
+// que el SVG estático anterior (moonSvg).
+function moonLitPath(ctx, cx, cy, R, age, synodic) {
+  const theta = 2 * Math.PI * age / synodic;
+  const cos = Math.cos(theta);
+  const rx = Math.max(R * Math.abs(cos), 0.001);
+  const waxing = age < synodic / 2;
+  const litSide = waxing ? 1 : -1;            // lado iluminado: +1 derecha, -1 izquierda
+  const crescent = cos > 0;                    // menos del 50% iluminada
+  const termSide = crescent ? litSide : -litSide; // por qué lado pasa el terminador
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - R);
+  ctx.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2, litSide < 0);
+  if (termSide > 0) ctx.ellipse(cx, cy, rx, R, 0, Math.PI / 2, -Math.PI / 2, true);
+  else ctx.ellipse(cx, cy, rx, R, 0, Math.PI / 2, 3 * Math.PI / 2, false);
+  ctx.closePath();
+}
+
+const MOON_TEXTURE_CACHE = new Map();
+function moonTexture(size) {
+  const cached = MOON_TEXTURE_CACHE.get(size);
+  if (cached) return cached;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  const R = size / 2, cx = R, cy = R;
+  // Base: gris claro uniforme (la luz direccional se añade después, en el
+  // sombreado, para que valga igual en creciente y en menguante).
+  let g = x.createRadialGradient(cx, cy, R * 0.1, cx, cy, R);
+  g.addColorStop(0, '#f4f1e8');
+  g.addColorStop(0.55, '#ddd9cb');
+  g.addColorStop(0.85, '#b3afa1');
+  g.addColorStop(1, '#8f8b7e');
+  x.fillStyle = g;
+  x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fill();
+  // Mares: manchas oscuras grandes y suaves (posiciones en fracción del lienzo).
+  const maria = [
+    [0.38, 0.40, 0.20], [0.62, 0.36, 0.15], [0.58, 0.62, 0.17],
+    [0.38, 0.68, 0.12], [0.72, 0.56, 0.10], [0.30, 0.56, 0.09],
+    [0.48, 0.30, 0.09], [0.66, 0.74, 0.08]
+  ];
+  for (const [fx, fy, fr] of maria) {
+    const px = fx * size, py = fy * size, pr = fr * size;
+    const mg = x.createRadialGradient(px, py, 0, px, py, pr);
+    mg.addColorStop(0, 'rgba(96, 94, 86, 0.42)');
+    mg.addColorStop(0.7, 'rgba(96, 94, 86, 0.20)');
+    mg.addColorStop(1, 'rgba(96, 94, 86, 0)');
+    x.fillStyle = mg;
+    x.beginPath(); x.arc(px, py, pr, 0, Math.PI * 2); x.fill();
+  }
+  // Cráteres: semilla fija para que la luna sea siempre la misma.
+  const rnd = moonMulberry32(20261216);
+  for (let i = 0; i < 52; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * R * 0.86;
+    const px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
+    const cr = (0.012 + rnd() * 0.038) * R;
+    const cg = x.createRadialGradient(px, py, 0, px, py, cr);
+    cg.addColorStop(0, 'rgba(74, 72, 64, 0.55)');
+    cg.addColorStop(0.75, 'rgba(74, 72, 64, 0.18)');
+    cg.addColorStop(1, 'rgba(74, 72, 64, 0)');
+    x.fillStyle = cg;
+    x.beginPath(); x.arc(px, py, cr, 0, Math.PI * 2); x.fill();
+    x.strokeStyle = 'rgba(244, 241, 232, 0.35)';
+    x.lineWidth = Math.max(1, cr * 0.14);
+    x.beginPath(); x.arc(px, py, cr * 0.85, 0, Math.PI * 2); x.stroke();
+  }
+  // Grano fino.
+  for (let i = 0; i < 500; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * R * 0.97;
+    x.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(40,38,34,0.06)';
+    x.beginPath(); x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rnd() * 1.3 + 0.4, 0, Math.PI * 2); x.fill();
+  }
+  MOON_TEXTURE_CACHE.set(size, c);
+  return c;
+}
+
+// Dibuja la esfera lunar en un <canvas> para una edad (en días).
+// El canvas se dimensiona a su ancho CSS por la densidad de píxeles.
+function drawMoonSphere(canvas, age, synodic) {
+  if (!canvas) return;
+  const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
+  const css = canvas.clientWidth || 300;
+  const size = Math.round(css * dpr);
+  if (canvas.width !== size || canvas.height !== size) { canvas.width = size; canvas.height = size; }
+  const ctx = canvas.getContext('2d');
+  const S = size, C = S / 2, R = S * 0.47;
+  const waxing = age < synodic / 2;
+  const litSide = waxing ? 1 : -1;
+  ctx.clearRect(0, 0, S, S);
+  // Halo dorado tenue detrás de la esfera.
+  let glow = ctx.createRadialGradient(C, C, R * 0.7, C, C, R * 1.45);
+  glow.addColorStop(0, 'rgba(185, 154, 98, 0.20)');
+  glow.addColorStop(1, 'rgba(185, 154, 98, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(C, C, R * 1.45, 0, Math.PI * 2); ctx.fill();
+  // Estrellitas alrededor de la esfera.
+  const rnd = moonMulberry32(1612);
+  ctx.fillStyle = '#e8dcc8';
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = R * (1.12 + rnd() * 0.42);
+    const sx = C + Math.cos(a) * d, sy = C + Math.sin(a) * d;
+    if (sx < 2 || sy < 2 || sx > S - 2 || sy > S - 2) continue;
+    ctx.globalAlpha = 0.25 + rnd() * 0.6;
+    ctx.beginPath(); ctx.arc(sx, sy, (0.6 + rnd() * 1.1) * dpr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Disco oscuro (lado en sombra, con un poco de luz de la Tierra).
+  const dark = ctx.createRadialGradient(C - R * 0.2, C - R * 0.25, R * 0.1, C, C, R);
+  dark.addColorStop(0, '#241d33');
+  dark.addColorStop(1, '#100d1a');
+  ctx.fillStyle = dark;
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.fill();
+  // Textura tenue en el lado oscuro (earthshine).
+  ctx.save();
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.clip();
+  ctx.globalAlpha = 0.12;
+  ctx.drawImage(moonTexture(S), 0, 0, S, S);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // Parte iluminada: textura recortada por la fase, con terminador suavizado.
+  const lit = document.createElement('canvas');
+  lit.width = lit.height = S;
+  const lx = lit.getContext('2d');
+  lx.drawImage(moonTexture(S), 0, 0, S, S);
+  const mask = document.createElement('canvas');
+  mask.width = mask.height = S;
+  const mx = mask.getContext('2d');
+  moonLitPath(mx, C, C, R, age, synodic);
+  mx.fillStyle = '#fff';
+  mx.fill();
+  lx.globalCompositeOperation = 'destination-in';
+  if ('filter' in lx) lx.filter = 'blur(' + Math.max(2, S * 0.008) + 'px)';
+  lx.drawImage(mask, 0, 0);
+  lx.filter = 'none';
+  lx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(lit, 0, 0);
+  // Sombreado esférico: luz del sol solo sobre la parte iluminada.
+  ctx.save();
+  moonLitPath(ctx, C, C, R, age, synodic);
+  ctx.clip();
+  let sun = ctx.createRadialGradient(C + litSide * R * 0.55, C - R * 0.2, R * 0.1, C + litSide * R * 0.3, C, R * 1.15);
+  sun.addColorStop(0, 'rgba(255, 250, 235, 0.20)');
+  sun.addColorStop(0.6, 'rgba(255, 250, 235, 0.05)');
+  sun.addColorStop(1, 'rgba(255, 250, 235, 0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(0, 0, S, S);
+  ctx.restore();
+  // Oscurecimiento del limbo sobre todo el disco.
+  ctx.save();
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.clip();
+  let limb = ctx.createRadialGradient(C, C, R * 0.55, C, C, R);
+  limb.addColorStop(0, 'rgba(8, 6, 16, 0)');
+  limb.addColorStop(0.82, 'rgba(8, 6, 16, 0.10)');
+  limb.addColorStop(1, 'rgba(8, 6, 16, 0.42)');
+  ctx.fillStyle = limb;
+  ctx.fillRect(0, 0, S, S);
+  ctx.restore();
+  // Borde fino del disco.
+  ctx.strokeStyle = 'rgba(232, 220, 200, 0.30)';
+  ctx.lineWidth = Math.max(1, dpr);
+  ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.stroke();
+}
+
+  // ---- Visor lunar 3D ----
+  // Fecha que muestra el visor: null = hoy, en vivo; si no, fecha a mediodía.
+  let moonViewDate = null;
+  function moonSelectedDate() { return moonViewDate || new Date(); }
+  function moonIsToday(d) { const t = new Date(); return d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate(); }
+  function moonOffsetDays(d) { const t = new Date(); t.setHours(12, 0, 0, 0); return Math.max(-29, Math.min(29, Math.round((d.getTime() - t.getTime()) / 86400000))); }
+  function renderMoon() {
+    const d = moonSelectedDate();
+    const m = moonInfo(d);
+    const fulls = m.fulls.map(x => x.toLocaleDateString('es-ES', {day: 'numeric', month: 'long', year: 'numeric'})).join(' · ');
+    return `<section class="grimoire-moon">
+      <div class="grimoire-moon-stage"><canvas id="moonCanvas" class="grimoire-moon-canvas" width="440" height="440" role="img" aria-label="La luna en tres dimensiones"></canvas></div>
+      <div class="grimoire-moon-info">
+        <span class="grimoire-kicker" id="moonKicker">${moonIsToday(d) ? 'LA LUNA DE HOY' : 'LA LUNA DE ESE DÍA'}</span>
+        <h3 id="moonTitle">${esc(m.name)} · ${m.illum}% iluminada</h3>
+        <p id="moonDateLabel">${esc(d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}))}</p>
+        <p id="moonTip">${esc(m.tip)}</p>
+        <p class="grimoire-moon-fulls" id="moonFulls">Próximas lunas llenas: ${esc(fulls)}</p>
+        <div class="grimoire-moon-controls">
+          <label class="grimoire-moon-field">Ver otra fecha<input type="date" id="moonDate" value="${isoDate(d)}"></label>
+          <label class="grimoire-moon-field">Desliza por los días<input type="range" id="moonDateSlider" min="-29" max="29" step="1" value="${moonOffsetDays(d)}" aria-label="Desliza por los días"></label>
+          <button type="button" class="grimoire-btn${moonIsToday(d) ? '' : ' primary'}" data-action="moon-today" id="moonTodayBtn">☾ Volver a la luna de hoy</button>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  // Repinta la esfera y los datos del visor sin reconstruir la vista.
+  function paintMoonViewer() {
+    const canvas = root.querySelector('#moonCanvas');
+    if (!canvas) return;
+    const d = moonSelectedDate();
+    const m = moonInfo(d);
+    drawMoonSphere(canvas, m.age, MOON_SYNODIC);
+    const setText = (id, txt) => { const el = root.querySelector('#' + id); if (el) el.textContent = txt; };
+    setText('moonKicker', moonIsToday(d) ? 'LA LUNA DE HOY' : 'LA LUNA DE ESE DÍA');
+    setText('moonTitle', `${m.name} · ${m.illum}% iluminada`);
+    setText('moonDateLabel', d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}));
+    setText('moonTip', m.tip);
+    setText('moonFulls', 'Próximas lunas llenas: ' + m.fulls.map(x => x.toLocaleDateString('es-ES', {day: 'numeric', month: 'long', year: 'numeric'})).join(' · '));
+    const dateInput = root.querySelector('#moonDate');
+    if (dateInput) dateInput.value = isoDate(d);
+    const slider = root.querySelector('#moonDateSlider');
+    if (slider) slider.value = String(moonOffsetDays(d));
+    const btn = root.querySelector('#moonTodayBtn');
+    if (btn) btn.classList.toggle('primary', !moonIsToday(d));
+  }
+  function moonSetOffset(days) {
+    const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() + days);
+    moonViewDate = t; paintMoonViewer();
+  }
+  function moonSetDate(iso) {
+    if (!iso) return;
+    const [y, mo, da] = iso.split('-').map(Number);
+    if (!y || !mo || !da) return;
+    moonViewDate = new Date(y, mo - 1, da, 12); paintMoonViewer();
+  }
+  function moonResetToday() { moonViewDate = null; paintMoonViewer(); }
+
   async function loadAll() {
     if (!userId()) return;
     root.innerHTML = `<div class="grimoire-loading"><span>✧</span><p>Abriendo las páginas del Grimorio…</p></div>`;
@@ -78,6 +353,7 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
     if(state.section==='rituals') content=renderRituals();
     if(state.section==='potions') content=renderPotions();
     root.innerHTML=shell(content);
+    paintMoonViewer();
   }
 
   function renderHome() {
@@ -90,6 +366,7 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
         <article class="grimoire-home-card rituals"><div class="grimoire-card-icon">✧</div><h3>Libro de rituales</h3><p>Tus prácticas, materiales y recursos.</p><div class="grimoire-card-actions"><button class="grimoire-btn primary" data-section="rituals">Abrir rituales</button><button class="grimoire-btn" data-action="new-ritual">Añadir ritual</button></div></article>
         <article class="grimoire-home-card potions"><div class="grimoire-card-icon">⚗</div><h3>Recetario de pócimas</h3><p>Ingredientes, efectos y preparaciones.</p><div class="grimoire-card-actions"><button class="grimoire-btn primary" data-section="potions">Abrir pócimas</button><button class="grimoire-btn" data-action="new-potion">Añadir pócima</button></div></article>
       </div>
+      ${renderMoon()}
       <div class="grimoire-home-lower"><article class="grimoire-paper"><div class="grimoire-section-title"><div><span class="grimoire-kicker">ÚLTIMAS PÁGINAS</span><h3>Diario reciente</h3></div><button class="grimoire-text-btn" data-section="diary">Ver todo →</button></div>${recent.length?recent.map(x=>`<button class="grimoire-recent" data-action="view-diary" data-id="${x.id}"><span class="grimoire-recent-date">${esc(fmtDate(x.diary_date))}</span><span>${esc((x.description||'Sin descripción').slice(0,100))}</span></button>`).join(''):'<p class="grimoire-empty">Todavía no has escrito ninguna entrada.</p>'}</article>
       <article class="grimoire-paper"><div class="grimoire-section-title"><div><span class="grimoire-kicker">TU COLECCIÓN</span><h3>El archivo</h3></div></div><div class="grimoire-counts"><div><strong>${state.diary.length}</strong><span>Entradas</span></div><div><strong>${state.rituals.length}</strong><span>Rituales</span></div><div><strong>${state.potions.length}</strong><span>Pócimas</span></div></div><p class="grimoire-note">Cada página es tuya. Puedes volver, corregirla o ampliarla cuando quieras.</p></article></div>
       ${state.searchTerm?renderSearchResults(state.searchTerm):''}`;
@@ -134,10 +411,11 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
   }
 
   function renderRituals() {
+    const moon = moonInfo();
     const purposes=[...new Set(state.rituals.map(x=>x.purpose).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
     let items=[...state.rituals]; if(state.ritualFilter==='favorites')items=items.filter(x=>x.is_favorite); else if(state.ritualFilter!=='all')items=items.filter(x=>x.purpose===state.ritualFilter);
     items.sort((a,b)=>state.ritualSort==='az'?a.name.localeCompare(b.name,'es'):new Date(b.created_at)-new Date(a.created_at));
-    return `<div class="grimoire-section-head"><div><span class="grimoire-kicker">TU LIBRO DE PRÁCTICAS</span><h2>Rituales</h2><p>Conserva tus rituales, materiales, procedimientos y recursos.</p></div><button class="grimoire-btn primary" data-action="new-ritual">＋ Nuevo ritual</button></div><div class="grimoire-controls"><select id="ritualFilter"><option value="all">Todos los propósitos</option><option value="favorites" ${state.ritualFilter==='favorites'?'selected':''}>★ Favoritos</option>${purposes.map(p=>`<option value="${esc(p)}" ${state.ritualFilter===p?'selected':''}>${esc(p)}</option>`).join('')}</select><select id="ritualSort"><option value="newest" ${state.ritualSort==='newest'?'selected':''}>Más recientes</option><option value="az" ${state.ritualSort==='az'?'selected':''}>Orden alfabético</option></select></div>${items.length?`<div class="grimoire-ritual-grid">${items.map(x=>`<article class="grimoire-ritual-card"><button class="grimoire-fav ${x.is_favorite?'on':''}" data-action="toggle-favorite" data-id="${x.id}" aria-label="${x.is_favorite?'Quitar de':'Añadir a'} favoritos">${x.is_favorite?'★':'☆'}</button>${safeUrl(x.image_url)?`<img src="${esc(safeUrl(x.image_url))}" alt="Ilustración de ${esc(x.name)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="grimoire-ritual-placeholder">✧</div>`}<div class="grimoire-ritual-card-body"><span class="grimoire-kicker">${esc(x.purpose||'SIN PROPÓSITO')}</span><h3>${esc(x.name)}</h3><p>${esc((x.procedure||x.materials||'Sin descripción').slice(0,110))}</p><button class="grimoire-btn" data-action="view-ritual" data-id="${x.id}">Abrir página</button></div></article>`).join('')}</div>`:`<div class="grimoire-paper"><p class="grimoire-empty">${state.rituals.length?'No hay rituales en este filtro.':'Tu libro de rituales está esperando su primera página.'}</p></div>`}`;
+    return `<div class="grimoire-section-head"><div><span class="grimoire-kicker">TU LIBRO DE PRÁCTICAS</span><h2>Rituales</h2><p>Conserva tus rituales, materiales, procedimientos y recursos.</p><p class="grimoire-moon-hint">☾ Hoy: ${esc(moon.name)} · ${moon.illum}% iluminada — ${esc(moon.tip)}</p></div><button class="grimoire-btn primary" data-action="new-ritual">＋ Nuevo ritual</button></div><div class="grimoire-controls"><select id="ritualFilter"><option value="all">Todos los propósitos</option><option value="favorites" ${state.ritualFilter==='favorites'?'selected':''}>★ Favoritos</option>${purposes.map(p=>`<option value="${esc(p)}" ${state.ritualFilter===p?'selected':''}>${esc(p)}</option>`).join('')}</select><select id="ritualSort"><option value="newest" ${state.ritualSort==='newest'?'selected':''}>Más recientes</option><option value="az" ${state.ritualSort==='az'?'selected':''}>Orden alfabético</option></select></div>${items.length?`<div class="grimoire-ritual-grid">${items.map(x=>`<article class="grimoire-ritual-card"><button class="grimoire-fav ${x.is_favorite?'on':''}" data-action="toggle-favorite" data-id="${x.id}" aria-label="${x.is_favorite?'Quitar de':'Añadir a'} favoritos">${x.is_favorite?'★':'☆'}</button>${safeUrl(x.image_url)?`<img src="${esc(safeUrl(x.image_url))}" alt="Ilustración de ${esc(x.name)}" loading="lazy" onerror="this.style.display='none'">`:`<div class="grimoire-ritual-placeholder">✧</div>`}<div class="grimoire-ritual-card-body"><span class="grimoire-kicker">${esc(x.purpose||'SIN PROPÓSITO')}</span><h3>${esc(x.name)}</h3><p>${esc((x.procedure||x.materials||'Sin descripción').slice(0,110))}</p><button class="grimoire-btn" data-action="view-ritual" data-id="${x.id}">Abrir página</button></div></article>`).join('')}</div>`:`<div class="grimoire-paper"><p class="grimoire-empty">${state.rituals.length?'No hay rituales en este filtro.':'Tu libro de rituales está esperando su primera página.'}</p></div>`}`;
   }
   function renderRitualDetail(x) {
     const resources=Array.isArray(x.extra_resources)?x.extra_resources:[];
@@ -214,9 +492,11 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
   }
 
   root.addEventListener('input',e=>{
+    if(e.target.id==='moonDateSlider'){moonSetOffset(Number(e.target.value));return;}
     const range=e.target.closest('[data-score]'); if(range){const out=root.querySelector(`[data-score-output="${range.dataset.score}"]`);if(out)out.textContent=`${range.value}/10`;}
   });
   root.addEventListener('change',e=>{
+    if(e.target.id==='moonDate'){moonSetDate(e.target.value);return;}
     if(e.target.id==='ritualFilter'){state.ritualFilter=e.target.value;render();}
     if(e.target.id==='ritualSort'){state.ritualSort=e.target.value;render();}
   });
@@ -233,6 +513,7 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
     const action=b.dataset.action,id=b.dataset.id;
     try {
       if(action==='reload'){await loadAll();return;}
+      if(action==='moon-today'){moonResetToday();return;}
       if(action==='new-diary'){const targetDate=state.selectedDiaryDate||diariesToday();const existing=state.diary.find(x=>x.diary_date===targetDate);if(existing){openOverlay(renderDiaryForm(existing));const f=root.querySelector('#grimoireForm');f.dataset.type='diary';f.dataset.id=existing.id;}else{openOverlay(renderDiaryForm(null,targetDate));root.querySelector('#grimoireForm').dataset.type='diary';}return;}
       if(action==='new-ritual'){openOverlay(renderRitualForm());root.querySelector('#grimoireForm').dataset.type='ritual';return;}
       if(action==='new-potion'){openOverlay(renderPotionForm());root.querySelector('#grimoireForm').dataset.type='potion';return;}
