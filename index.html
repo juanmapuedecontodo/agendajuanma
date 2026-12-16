@@ -297,7 +297,7 @@ input,select,textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;bor
    <div class="card"><div id="dayEvents" class="stack"></div></div>
   </section>
   <section class="view" id="view-tasks">
-   <div class="section-head"><div><h2>Pequeñas misiones</h2><p>Una cosa cada vez. Sin prisa.</p></div><button class="btn primary" data-create="task">＋ Tarea</button></div>
+   <div class="section-head"><div><h2>Pequeñas misiones</h2><p>Una cosa cada vez. Sin prisa.</p></div><div class="row"><button class="btn" id="shoppingBtn">🛒 Lista de la compra</button><button class="btn primary" data-create="task">＋ Tarea</button></div></div>
    <div class="grid">
     <article class="card span-6"><h3>Para hoy</h3><div id="tasks-today"></div></article>
     <article class="card span-6"><h3>Ayer</h3><div id="tasks-yesterday"></div></article>
@@ -690,12 +690,13 @@ input,select,textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;bor
  <button data-go="work"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/></svg></span><span>Trabajo</span></button>
  <button data-go="birthdays"><span class="ico">♡</span><span>Cumples</span></button>
  <button data-go="fairy"><span class="ico">✧</span><span>Hada</span></button>
- <button data-go="grimoire"><span class="ico">✧</span><span>Grimorio</span></button>
- <button data-go="tarot"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M9 14c1.5-1 4.5-1 6 0M12 8v2"/></svg></span><span>Tarot</span></button>
+ <button data-go="grimoire"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.5-1.5-4-2-7-2v13c3 0 5.5.5 7 2 1.5-1.5 4-2 7-2V4c-3 0-5.5.5-7 2z"/><path d="M12 6v13"/></svg></span><span>Grimorio</span></button>
+ <button data-go="tarot"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="6"/><path d="M8.5 19h7M10 16.5h4"/><path d="M9.5 10a2.5 2.5 0 0 1 2.5-2.5"/></svg></span><span>Tarot</span></button>
  <button data-go="health"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1.2-2.2 1.6 4 1.2-1.8H16"/></svg></span><span>Salud</span></button>
  <button data-go="settings"><span class="ico">⚙</span><span>Ajustes</span></button>
 </nav>
 <div class="modal-wrap" id="modalWrap"><div class="modal"><div class="row"><h2 id="modalTitle">Nueva entrada</h2><button class="iconbtn" id="modalClose">✕</button></div><form id="entryForm"><div id="formFields"></div><div class="modal-foot"><button type="button" class="btn" id="cancelModal">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div></form></div></div>
+ <div class="modal-wrap" id="shoppingWrap"><div class="modal"><div class="row"><h2>🛒 Lista de la compra</h2><button class="iconbtn" id="shoppingClose">✕</button></div><div class="row" style="margin-bottom:12px"><input id="shoppingName" placeholder="Producto…" style="flex:1;min-width:0"><input id="shoppingQty" placeholder="Cant." style="max-width:90px"><button class="btn primary" id="shoppingAdd">＋ Añadir</button></div><div id="shoppingList" class="stack"></div><div class="modal-foot"><button class="btn" id="shoppingClear">Borrar lo comprado</button><button class="btn" id="shoppingCloseBtn">Cerrar</button></div></div></div>
 <div class="toast" id="toast"></div>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -715,7 +716,7 @@ const today = () => new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Madr
 const fmtDate = d => d ? new Date(d+'T12:00:00').toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}) : 'Sin fecha';
 const money = n => new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(Number(n||0));
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null, profile=null, settings=null, accounts=[], events=[], tasks=[], transactions=[], transfers=[], openings=[], workShifts=[], contacts=[], selectedDate=today(), calDate=new Date(), agendaMode='week', editRecord=null, activeType=null;
+let session=null, profile=null, settings=null, accounts=[], events=[], tasks=[], transactions=[], transfers=[], openings=[], workShifts=[], contacts=[], shoppingItems=[], selectedDate=today(), calDate=new Date(), agendaMode='week', editRecord=null, activeType=null;
 // Supabase puede emitir PASSWORD_RECOVERY y después otro evento de sesión.
 // Mientras dure la recuperación, ningún evento debe cerrar el formulario de nueva contraseña.
 const recoveryHashParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
@@ -801,15 +802,22 @@ async function loadAll(){
   ]);
   if(p.error||st.error)throw p.error||st.error;
   profile=p.data;settings=st.data;accounts=a;events=e;tasks=t;transactions=tr;transfers=tf;openings=ob;workShifts=w;contacts=c;
+  try{shoppingItems=await getRows('shopping_items','created_at')}catch(e){shoppingItems=[];console.warn('La lista de la compra aún no está creada en la base de datos',e)}
   $('#firstDay').value=String(settings?.first_day_of_week??1);
   renderAll();
  }catch(err){console.error(err);toast('No se pudieron cargar los datos: '+err.message)}
 }
-function renderAll(){renderHome();renderCalendar();renderTasks();renderEconomy();renderWork();renderBirthdays()}
+function renderAll(){renderHome();renderCalendar();renderTasks();renderEconomy();renderWork();renderBirthdays();renderShopping()}
 function go(view){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('#view-'+view)?.classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.go===view));if(view==='agenda')renderCalendar();if(view==='grimoire')grimoireModule.onOpen();if(view==='health')healthModule.onOpen();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
 $('#searchOpen').onclick=()=>go('search');
 $('#quickAdd').onclick=()=>openForm('event');
+$('#shoppingBtn').onclick=openShopping;
+$('#shoppingClose').onclick=$('#shoppingCloseBtn').onclick=closeShopping;
+$('#shoppingWrap').addEventListener('click',e=>{if(e.target===$('#shoppingWrap'))closeShopping()});
+$('#shoppingAdd').onclick=addShoppingItem;
+$('#shoppingName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addShoppingItem()}});
+$('#shoppingClear').onclick=async()=>{const done=shoppingItems.filter(x=>x.checked);if(!done.length){toast('No hay nada comprado que borrar');return}if(!confirm(`¿Borrar ${done.length} producto(s) ya comprado(s)?`))return;const {error}=await supabase.from('shopping_items').delete().in('id',done.map(x=>x.id));if(error)toast(error.message);else{shoppingItems=shoppingItems.filter(x=>!x.checked);renderShopping();toast('Lista limpia ✧')}};
 document.querySelectorAll('[data-create]').forEach(b=>b.addEventListener('click',()=>openForm(b.dataset.create)));
 // =====================================================
 // TAROT — LÓGICA DE LAS TIRADAS
@@ -1838,6 +1846,11 @@ function renderTasks(){
  groups.forEach(([id,list])=>$('#'+id).innerHTML=list.length?list.map(taskLine).join(''):'<div class="empty">Nada por aquí.</div>');
  $('#tasks-ahead').innerHTML=aheadTasks.length?aheadTasks.map(x=>taskLine({...x,details:`${fmtDate(x.due_date)}${x.details?' · '+x.details:''}`})).join(''):'<div class="empty">No hay tareas futuras pendientes por ahora.</div>';
 }
+function shoppingLine(x){return `<div class="item"><div class="item-main"><div class="item-title hand ${x.checked?'done':''}">${esc(x.name)}${x.quantity?` <span class="muted">· ${esc(x.quantity)}</span>`:''}</div></div><div class="actions"><button class="btn small" data-toggle-shopping="${x.id}">${x.checked?'↶':'✓'}</button><button class="btn small danger" data-delete-shopping="${x.id}">×</button></div></div>`}
+function renderShopping(){const list=[...shoppingItems].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));const el=$('#shoppingList');if(!el)return;el.innerHTML=list.length?list.map(shoppingLine).join(''):'<div class="empty">La lista está vacía. Añade el primer producto arriba.</div>'}
+function openShopping(){renderShopping();$('#shoppingWrap').classList.add('open');setTimeout(()=>$('#shoppingName')?.focus(),60)}
+function closeShopping(){$('#shoppingWrap').classList.remove('open')}
+async function addShoppingItem(){const name=$('#shoppingName').value.trim(),qty=$('#shoppingQty').value.trim();if(!name)return;const {data,error}=await supabase.from('shopping_items').insert({name,quantity:qty||null,user_id:session.user.id}).select().single();if(error){toast(error.message);return}shoppingItems.push(data);$('#shoppingName').value='';$('#shoppingQty').value='';renderShopping();$('#shoppingName').focus()}
 function balance(type){const ac=accounts.find(a=>a.account_type===type);if(!ac)return 0;const opening=openings.filter(x=>x.account_id===ac.id).reduce((s,x)=>s+Number(x.amount),0);const tx=transactions.filter(x=>x.account_id===ac.id).reduce((s,x)=>s+(x.transaction_type==='income'?1:-1)*Number(x.amount),0);const transferOut=transfers.filter(x=>x.from_account_id===ac.id).reduce((s,x)=>s-Number(x.amount),0);const transferIn=transfers.filter(x=>x.to_account_id===ac.id).reduce((s,x)=>s+Number(x.amount),0);return opening+tx+transferOut+transferIn}
 function renderEconomy(){const b=balance('bank'),c=balance('cash');$('#bankBalance').textContent=money(b);$('#cashBalance').textContent=money(c);$('#totalBalance').textContent=money(b+c);const m=today().slice(0,7),monthTx=transactions.filter(x=>x.transaction_date?.startsWith(m));const inc=monthTx.filter(x=>x.transaction_type==='income').reduce((s,x)=>s+Number(x.amount),0),exp=monthTx.filter(x=>x.transaction_type==='expense').reduce((s,x)=>s+Number(x.amount),0);$('#monthIncome').textContent=money(inc);$('#monthExpense').textContent=money(exp);$('#monthNet').textContent=money(inc-exp);const list=transactions.slice(0,20);$('#transactionsList').innerHTML=list.length?list.map(x=>{const ac=accounts.find(a=>a.id===x.account_id);return `<div class="item"><span class="dot ${x.transaction_type==='income'?'simple':'critical'}"></span><div class="item-main"><div class="item-title">${esc(x.concept)}</div><div class="item-sub">${fmtDate(x.transaction_date)} · ${esc(ac?.name||'Cuenta')} · ${esc(x.category||'Sin categoría')}</div></div><strong>${x.transaction_type==='expense'?'−':'+'}${money(x.amount)}</strong><button class="btn small" data-edit="transaction" data-id="${x.id}">✎</button></div>`}).join(''):'<div class="empty">Todavía no hay movimientos.</div>'}
 function upcomingBirthdays(){const base=new Date(today()+'T12:00:00');return contacts.map(c=>{const birth=new Date(c.birth_date+'T12:00:00');let next=new Date(base.getFullYear(),birth.getMonth(),birth.getDate());if(next<base)next.setFullYear(base.getFullYear()+1);const age=next.getFullYear()-birth.getFullYear();return {...c,days:Math.round((next-base)/86400000),age}}).sort((a,b)=>a.days-b.days)}
@@ -1976,11 +1989,13 @@ $('#entryForm').onsubmit=async e=>{e.preventDefault();const table=tableFor[activ
 };
 document.addEventListener('click',async e=>{const ed=e.target.closest('[data-edit]');if(ed){const type=ed.dataset.edit,table=tableFor[type],pool={event:events,task:tasks,transaction:transactions,work:workShifts,contact:contacts}[type];const rec=pool?.find(x=>x.id===ed.dataset.id);if(rec)openForm(type,rec)}
  const del=e.target.closest('[data-delete]');if(del&&confirm('¿Eliminar este registro?')){const {error}=await supabase.from(del.dataset.delete).delete().eq('id',del.dataset.id);if(error)toast(error.message);else{await loadAll();toast('Registro eliminado')}}
+ const togS=e.target.closest('[data-toggle-shopping]');if(togS){const x=shoppingItems.find(t=>t.id===togS.dataset.toggleShopping);if(x){const checked=!x.checked;const {error}=await supabase.from('shopping_items').update({checked,checked_at:checked?new Date().toISOString():null}).eq('id',x.id);if(error)toast(error.message);else{x.checked=checked;x.checked_at=checked?new Date().toISOString():null;renderShopping()}}}
+ const delS=e.target.closest('[data-delete-shopping]');if(delS&&confirm('¿Quitar este producto de la lista?')){const {error}=await supabase.from('shopping_items').delete().eq('id',delS.dataset.deleteShopping);if(error)toast(error.message);else{shoppingItems=shoppingItems.filter(t=>t.id!==delS.dataset.deleteShopping);renderShopping()}}
  const tog=e.target.closest('[data-toggle-task]');if(tog){const x=tasks.find(t=>t.id===tog.dataset.toggleTask),status=x.status==='completed'?'pending':'completed';const {error}=await supabase.from('tasks').update({status,completed_at:status==='completed'?new Date().toISOString():null}).eq('id',x.id);if(error)toast(error.message);else await loadAll()}
 });
 $('#saveSettings').onclick=async()=>{const {error}=await supabase.from('user_settings').update({first_day_of_week:Number($('#firstDay').value)}).eq('user_id',session.user.id);if(error)toast(error.message);else{toast('Preferencias guardadas');await loadAll()}};
 $('#logoutBtn').onclick=async()=>{await supabase.auth.signOut();showLogin('Has cerrado la sesión.')};
-$('#exportBtn').onclick=()=>{const data={exported_at:new Date().toISOString(),events,tasks,transactions,transfers,openings,workShifts,contacts,settings};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='grimorio-copia-'+today()+'.json';a.click();URL.revokeObjectURL(url)};
+$('#exportBtn').onclick=()=>{const data={exported_at:new Date().toISOString(),events,tasks,transactions,transfers,openings,workShifts,contacts,settings,shoppingItems};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='grimorio-copia-'+today()+'.json';a.click();URL.revokeObjectURL(url)};
 $('#balanceBtn').onclick=()=>{const start=prompt('Fecha inicial (AAAA-MM-DD)',today().slice(0,7)+'-01');if(!start)return;const end=prompt('Fecha final (AAAA-MM-DD)',today());if(!end)return;const list=transactions.filter(x=>x.transaction_date>=start&&x.transaction_date<=end);const i=list.filter(x=>x.transaction_type==='income').reduce((s,x)=>s+Number(x.amount),0),o=list.filter(x=>x.transaction_type==='expense').reduce((s,x)=>s+Number(x.amount),0);alert(`Balance ${start} a ${end}\\nIngresos: ${money(i)}\\nGastos: ${money(o)}\\nResultado: ${money(i-o)}`)};
 $('#doSearch').onclick=()=>{const q=$('#globalSearch').value.trim().toLocaleLowerCase('es');if(!q)return;const groups=[['Eventos',events.filter(x=>(x.title||'').toLocaleLowerCase('es').includes(q))],['Tareas',tasks.filter(x=>x.title.toLocaleLowerCase('es').includes(q))],['Trabajo',workShifts.filter(x=>x.title.toLocaleLowerCase('es').includes(q))],['Movimientos',transactions.filter(x=>x.concept.toLocaleLowerCase('es').includes(q))],['Cumpleaños',contacts.filter(x=>x.name.toLocaleLowerCase('es').includes(q))]];$('#searchResults').innerHTML=groups.map(([name,arr])=>`<h3>${name}</h3>${arr.length?arr.map(x=>`<div class="item"><div class="item-main"><div class="item-title">${esc(x.title||x.name||x.concept)}</div><div class="item-sub">${fmtDate(x.event_date||x.due_date||x.shift_date||x.transaction_date||x.birth_date)}</div></div></div>`).join(''):'<p class="tiny">Sin resultados.</p>'}`).join('')};
 boot();
