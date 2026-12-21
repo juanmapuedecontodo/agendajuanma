@@ -1,5 +1,8 @@
 /* El Grimorio — módulo independiente para Mi Agenda / La Mansión de Juanma.
    Requiere el cliente Supabase ya autenticado. No utiliza service_role ni la API Edge. */
+import { TAROT_CARDS } from './tarot.js';
+import { suggestDiaryCards } from './tarot-diary-keywords.js';
+
 export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
   const root = document.getElementById('grimoireApp');
   if (!root) return { onOpen() {} };
@@ -38,6 +41,39 @@ export function initGrimoire({ supabase, getUserId, toast = () => {} }) {
   const notify = msg => { toast(msg); };
   const userId = () => getUserId?.();
   const safeUrl = raw => { try { const u=new URL(String(raw||'').trim()); return ['http:','https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
+  // ---- La carta de hoy en el diario ----
+  // La carta se guarda por su nombre en español (p. ej. «Seis de Copas»),
+  // que es lo que entiende la API y lo que Juanma lee en la base de datos.
+  const tarotCardById = id => TAROT_CARDS.find(c => c.id === id) || null;
+  const tarotCardByName = name => {
+    const n = String(name || '').trim().toLocaleLowerCase('es');
+    return n ? TAROT_CARDS.find(c => c.name.toLocaleLowerCase('es') === n) || null : null;
+  };
+  const tarotCardGroups = () => ([
+    { label: 'Arcanos mayores', cards: TAROT_CARDS.filter(c => !c.suit) },
+    { label: 'Bastos', cards: TAROT_CARDS.filter(c => c.suit === 'Bastos') },
+    { label: 'Copas', cards: TAROT_CARDS.filter(c => c.suit === 'Copas') },
+    { label: 'Espadas', cards: TAROT_CARDS.filter(c => c.suit === 'Espadas') },
+    { label: 'Oros', cards: TAROT_CARDS.filter(c => c.suit === 'Oros') }
+  ]);
+  function tarotCardField(entry) {
+    const selected = tarotCardByName(entry?.tarot_card);
+    const options = tarotCardGroups().map(g => `<optgroup label="${esc(g.label)}">${g.cards.map(c => `<option value="${esc(c.id)}" ${selected && selected.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
+    return `<div class="grimoire-field grimoire-tarot-field"><label for="diaryTarotCard">La carta de hoy sería…</label><select id="diaryTarotCard" name="tarot_card"><option value="">— Sin carta —</option>${options}</select><p class="grimoire-tarot-meaning" id="diaryTarotMeaning">${selected ? esc(selected.meaning) : 'Elige una carta y aquí verás su significado en una línea.'}</p><button type="button" class="grimoire-btn grimoire-tarot-hint-btn" data-action="diary-tarot-hint">¿Una pista?</button><p class="grimoire-tarot-hint-note">Pista local, sin IA: unas ideas según tus palabras y tus niveles. No es una lectura.</p><div class="grimoire-tarot-hints" id="diaryTarotHints"></div></div>`;
+  }
+  function tarotCardDetail(entry) {
+    if (!entry.tarot_card) return '';
+    const card = tarotCardByName(entry.tarot_card);
+    if (!card) return `<div class="grimoire-tarot-detail"><span class="grimoire-kicker">LA CARTA DE HOY</span><p><strong>${esc(entry.tarot_card)}</strong></p></div>`;
+    return `<div class="grimoire-tarot-detail"><span class="grimoire-kicker">LA CARTA DE HOY</span><p><strong>${esc(card.name)}</strong> — ${esc(card.meaning)}</p></div>`;
+  }
+  function updateTarotMeaning() {
+    const select = root.querySelector('#diaryTarotCard');
+    const meaning = root.querySelector('#diaryTarotMeaning');
+    if (!select || !meaning) return;
+    const card = tarotCardById(select.value);
+    meaning.textContent = card ? card.meaning : 'Elige una carta y aquí verás su significado en una línea.';
+  }
 
   // ---- La luna (solo cálculo en el navegador; no toca la base de datos) ----
   // Ancla: luna llena del 24 de diciembre de 2026, 01:28 UTC (Cold Moon, superluna).
@@ -395,7 +431,7 @@ function drawMoonSphere(canvas, age, synodic) {
     return `<div class="grimoire-paper"><div class="grimoire-month-nav"><button data-action="diary-month-prev" aria-label="Mes anterior">‹</button><h3>${esc(monthLabel(state.diaryMonth))}</h3><button data-action="diary-month-next" aria-label="Mes siguiente">›</button></div>${entries.length?`<div class="grimoire-entry-list">${entries.map(x=>`<article class="grimoire-entry-row"><div class="grimoire-entry-date"><strong>${parseDate(x.diary_date).getDate()}</strong><span>${parseDate(x.diary_date).toLocaleDateString('es-ES',{month:'short',year:'numeric'})}</span></div><div class="grimoire-entry-preview"><h3>${esc(fmtDate(x.diary_date))}</h3><p>${esc((x.description||'Sin descripción').slice(0,160))}</p><div class="grimoire-tags">${(x.tags||[]).slice(0,5).map(t=>`<span>${esc(t)}</span>`).join('')}</div></div><button class="grimoire-btn" data-action="view-diary" data-id="${x.id}">Abrir</button></article>`).join('')}</div>`:'<p class="grimoire-empty">No hay entradas en este mes.</p>'}</div>`;
   }
   function renderDiaryDetail(entry) {
-    return `<article class="grimoire-paper grimoire-diary-detail"><div class="grimoire-section-title"><div><span class="grimoire-kicker">PÁGINA DEL DIARIO</span><h3>${esc(fmtDate(entry.diary_date))}</h3><p>Escrito a las ${esc(fmtTime(entry.written_at))}</p></div><div class="grimoire-inline-actions"><button class="grimoire-btn" data-action="edit-diary" data-id="${entry.id}">Editar</button><button class="grimoire-btn danger" data-action="delete-diary" data-id="${entry.id}">Eliminar</button></div></div><div class="grimoire-score-chips"><span>Productividad <b>${entry.productivity}/10</b></span><span>Estado emocional <b>${entry.emotional_state}/10</b></span><span>Energía <b>${entry.energy}/10</b></span></div>${(entry.tags||[]).length?`<div class="grimoire-tags large">${entry.tags.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}<div class="grimoire-diary-text">${esc(entry.description||'').replace(/\n/g,'<br>')||'<em>Esta página está en blanco.</em>'}</div></article>`;
+    return `<article class="grimoire-paper grimoire-diary-detail"><div class="grimoire-section-title"><div><span class="grimoire-kicker">PÁGINA DEL DIARIO</span><h3>${esc(fmtDate(entry.diary_date))}</h3><p>Escrito a las ${esc(fmtTime(entry.written_at))}</p></div><div class="grimoire-inline-actions"><button class="grimoire-btn" data-action="edit-diary" data-id="${entry.id}">Editar</button><button class="grimoire-btn danger" data-action="delete-diary" data-id="${entry.id}">Eliminar</button></div></div><div class="grimoire-score-chips"><span>Productividad <b>${entry.productivity}/10</b></span><span>Estado emocional <b>${entry.emotional_state}/10</b></span><span>Energía <b>${entry.energy}/10</b></span></div>${(entry.tags||[]).length?`<div class="grimoire-tags large">${entry.tags.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}${tarotCardDetail(entry)}<div class="grimoire-diary-text">${esc(entry.description||'').replace(/\n/g,'<br>')||'<em>Esta página está en blanco.</em>'}</div></article>`;
   }
   function renderGraph() {
     const {start,end,year,month}=monthBounds(state.graphMonth); const entries=state.diary.filter(x=>x.diary_date>=start&&x.diary_date<=end); const days=new Date(year,month,0).getDate();
@@ -442,7 +478,7 @@ function drawMoonSphere(canvas, age, synodic) {
   }
   function renderDiaryForm(entry=null, dateOverride=null) {
     const date=entry?.diary_date||dateOverride||diariesToday(); const tags=entry?.tags||[]; const time=entry?.written_at?fmtTime(entry.written_at):new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'});
-    const body=`<div class="grimoire-form-note">La fecha se asigna automáticamente. Entre las 00:00 y las 03:59, la entrada pertenece al día anterior. Puedes cambiarla si lo necesitas.</div><div class="grimoire-form-grid"><div class="grimoire-field"><label>Fecha del diario</label><input type="date" name="diary_date" value="${esc(date)}" required></div><div class="grimoire-field"><label>Hora de escritura</label><input type="text" value="${esc(time)}" disabled><small>Se conserva la hora real de creación.</small></div></div><div class="grimoire-score-grid">${scoreField('productivity','Productividad',entry?.productivity||5)}${scoreField('emotional_state','Estado emocional',entry?.emotional_state||5)}${scoreField('energy','Energía',entry?.energy||5)}</div><div class="grimoire-field"><label>¿Cómo me he sentido?</label><div class="grimoire-tag-picker">${DEFAULT_TAGS.map(t=>`<label class="grimoire-check-tag"><input type="checkbox" name="tags" value="${esc(t)}" ${tags.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}</div><div class="grimoire-custom-tag"><input id="customDiaryTag" type="text" placeholder="Añadir una etiqueta propia"><button type="button" class="grimoire-btn" data-action="add-diary-tag">Añadir</button></div><div id="customDiaryTags" class="grimoire-tags">${tags.filter(t=>!DEFAULT_TAGS.includes(t)).map(t=>`<span data-tag="${esc(t)}">${esc(t)} <button type="button" data-action="remove-custom-tag" data-tag="${esc(t)}">×</button></span>`).join('')}</div></div><div class="grimoire-field"><label>Describe tu día</label><textarea name="description" rows="7" placeholder="¿Qué ha pasado hoy? ¿Qué te gustaría recordar?">${esc(entry?.description||'')}</textarea></div>`;
+    const body=`<div class="grimoire-form-note">La fecha se asigna automáticamente. Entre las 00:00 y las 03:59, la entrada pertenece al día anterior. Puedes cambiarla si lo necesitas.</div><div class="grimoire-form-grid"><div class="grimoire-field"><label>Fecha del diario</label><input type="date" name="diary_date" value="${esc(date)}" required></div><div class="grimoire-field"><label>Hora de escritura</label><input type="text" value="${esc(time)}" disabled><small>Se conserva la hora real de creación.</small></div></div><div class="grimoire-score-grid">${scoreField('productivity','Productividad',entry?.productivity||5)}${scoreField('emotional_state','Estado emocional',entry?.emotional_state||5)}${scoreField('energy','Energía',entry?.energy||5)}</div><div class="grimoire-field"><label>¿Cómo me he sentido?</label><div class="grimoire-tag-picker">${DEFAULT_TAGS.map(t=>`<label class="grimoire-check-tag"><input type="checkbox" name="tags" value="${esc(t)}" ${tags.includes(t)?'checked':''}><span>${esc(t)}</span></label>`).join('')}</div><div class="grimoire-custom-tag"><input id="customDiaryTag" type="text" placeholder="Añadir una etiqueta propia"><button type="button" class="grimoire-btn" data-action="add-diary-tag">Añadir</button></div><div id="customDiaryTags" class="grimoire-tags">${tags.filter(t=>!DEFAULT_TAGS.includes(t)).map(t=>`<span data-tag="${esc(t)}">${esc(t)} <button type="button" data-action="remove-custom-tag" data-tag="${esc(t)}">×</button></span>`).join('')}</div></div>${tarotCardField(entry)}<div class="grimoire-field"><label>Describe tu día</label><textarea name="description" rows="7" placeholder="¿Qué ha pasado hoy? ¿Qué te gustaría recordar?">${esc(entry?.description||'')}</textarea></div>`;
     return formOverlay(entry?'Editar entrada del diario':'Una página nueva en tu diario',body);
   }
   function renderRitualForm(entry=null) {
@@ -475,9 +511,21 @@ function drawMoonSphere(canvas, age, synodic) {
       const tags=[...form.querySelectorAll('input[name="tags"]:checked')].map(x=>x.value);
       form.querySelectorAll('#customDiaryTags [data-tag-value]').forEach(x=>tags.push(x.dataset.tagValue));
       const custom=[...form.querySelectorAll('#customDiaryTags span')].map(x=>x.dataset.tag).filter(Boolean); custom.forEach(t=>{if(!tags.includes(t))tags.push(t)});
-      const data={diary_date:String(fd.get('diary_date')),productivity:Number(fd.get('productivity')),emotional_state:Number(fd.get('emotional_state')),energy:Number(fd.get('energy')),tags:[...new Set(tags)],description:String(fd.get('description')||'').trim()};
+      const tarotSelect=form.querySelector('#diaryTarotCard');
+      const tarotCard=tarotCardById(tarotSelect?.value||'');
+      const data={diary_date:String(fd.get('diary_date')),productivity:Number(fd.get('productivity')),emotional_state:Number(fd.get('emotional_state')),energy:Number(fd.get('energy')),tags:[...new Set(tags)],description:String(fd.get('description')||'').trim(),tarot_card:tarotCard?tarotCard.name:null};
       const duplicate=state.diary.find(x=>x.diary_date===data.diary_date&&x.id!==form.dataset.id); if(duplicate) throw new Error('Ya existe una entrada para ese día. Abre la página existente para editarla.');
-      await saveRecord('grimoire_diary',form.dataset.id||null,data);
+      try {
+        await saveRecord('grimoire_diary',form.dataset.id||null,data);
+      } catch (error) {
+        // La columna tarot_card se crea con sql/tarot-card.sql; si aún no
+        // existe, se guarda la entrada sin la carta en lugar de perderla.
+        if (data.tarot_card && /tarot_card/i.test(error.message || '')) {
+          const { tarot_card, ...withoutCard } = data;
+          await saveRecord('grimoire_diary',form.dataset.id||null,withoutCard);
+          notify('Entrada guardada sin la carta: falta activar la columna tarot_card en Supabase (el SQL está en el Grimorio).');
+        } else throw error;
+      }
       state.selectedDiaryDate=data.diary_date; state.diaryMonth=data.diary_date.slice(0,7); closeOverlays(); state.section='diary'; render(); notify('Tu página del diario se ha guardado ✧');
     } else if(type==='ritual') {
       const image=String(fd.get('image_url')||'').trim(); if(image&&!safeUrl(image))throw new Error('El enlace de la ilustración debe ser una dirección http o https válida.');
@@ -499,6 +547,7 @@ function drawMoonSphere(canvas, age, synodic) {
     if(e.target.id==='moonDate'){moonSetDate(e.target.value);return;}
     if(e.target.id==='ritualFilter'){state.ritualFilter=e.target.value;render();}
     if(e.target.id==='ritualSort'){state.ritualSort=e.target.value;render();}
+    if(e.target.id==='diaryTarotCard'){updateTarotMeaning();}
   });
   root.addEventListener('submit',async e=>{
     if(e.target.id!=='grimoireForm')return; e.preventDefault();
@@ -538,6 +587,22 @@ function drawMoonSphere(canvas, age, synodic) {
       if(action==='clear-search'){state.searchTerm='';render();return;}
       if(action==='add-diary-tag'){const input=root.querySelector('#customDiaryTag');const tag=input?.value.trim();if(tag){const wrap=root.querySelector('#customDiaryTags');if(![...wrap.querySelectorAll('span')].some(x=>x.dataset.tag===tag)){wrap.insertAdjacentHTML('beforeend',`<span data-tag="${esc(tag)}">${esc(tag)} <button type="button" data-action="remove-custom-tag" data-tag="${esc(tag)}">×</button></span>`);}input.value='';}return;}
       if(action==='remove-custom-tag'){const tag=b.dataset.tag;const node=[...root.querySelectorAll('#customDiaryTags span')].find(x=>x.dataset.tag===tag);node?.remove();return;}
+      if(action==='diary-tarot-hint'){
+        const form=root.querySelector('#grimoireForm'); if(!form) return;
+        const text=form.querySelector('textarea[name="description"]')?.value||'';
+        const levels={productivity:Number(form.querySelector('input[name="productivity"]')?.value||5),emotional_state:Number(form.querySelector('input[name="emotional_state"]')?.value||5),energy:Number(form.querySelector('input[name="energy"]')?.value||5)};
+        const hints=suggestDiaryCards(text,levels);
+        const box=root.querySelector('#diaryTarotHints'); if(!box) return;
+        if(!hints.length){box.innerHTML='<p class="grimoire-tarot-hint-empty">No he encontrado ninguna pista: escribe algo más del día o elige la carta tú directamente.</p>';return;}
+        box.innerHTML=`<p class="grimoire-tarot-hint-title">Pistas locales (no es una lectura, solo ideas):</p>${hints.map(h=>`<button type="button" class="grimoire-btn grimoire-tarot-suggestion" data-action="diary-tarot-pick" data-id="${esc(h.id)}"><strong>${esc(h.name)}</strong><span>${esc(h.reasons.join(' · '))}</span></button>`).join('')}`;
+        return;
+      }
+      if(action==='diary-tarot-pick'){
+        const select=root.querySelector('#diaryTarotCard'); if(!select) return;
+        select.value=b.dataset.id; updateTarotMeaning();
+        const box=root.querySelector('#diaryTarotHints'); if(box) box.innerHTML='';
+        return;
+      }
     } catch(error){console.error(error);notify('Ha ocurrido un error: '+error.message);}
   });
 

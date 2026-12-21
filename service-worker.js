@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "mi-agenda-shell-v4";
+const CACHE_NAME = "mi-agenda-shell-v5";
 
 const APP_SHELL = [
   "/",
@@ -8,7 +8,8 @@ const APP_SHELL = [
   "/icon-512.png",
   "/apple-touch-icon.png",
   "/tarot.js",
-  "/tarot-study.js"
+  "/tarot-study.js",
+  "/tarot-diary-keywords.js"
 ];
 
 self.addEventListener("install", (event) => {

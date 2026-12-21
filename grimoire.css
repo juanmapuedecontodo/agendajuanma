@@ -29,3 +29,18 @@
 .grimoire-graph-modal{width:min(850px,100%)}.grimoire-chart-wrap{width:100%;overflow-x:auto}.grimoire-chart-wrap svg{display:block;width:100%;min-width:560px;height:auto}.grimoire-chart-gridline{stroke:#d9cebf;stroke-width:1}.grimoire-chart-axis{font:10px "DM Sans",sans-serif;fill:#8a7b70}.grimoire-chart-legend{display:flex;flex-wrap:wrap;gap:15px;margin-top:12px}.grimoire-chart-legend span{font-size:10px;color:#6e625d}.grimoire-chart-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 @media(max-width:760px){.grimoire-moon{padding:16px 14px}.grimoire-moon-canvas{width:min(240px,78vw)}.grimoire-header{padding:21px 19px}.grimoire-home-grid{grid-template-columns:1fr}.grimoire-home-card{min-height:unset}.grimoire-home-lower{grid-template-columns:1fr}.grimoire-section-head{align-items:flex-start;flex-direction:column}.grimoire-section-head>.grimoire-btn{align-self:stretch}.grimoire-ritual-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grimoire-book-layout{grid-template-columns:1fr}.grimoire-book-art{max-width:320px;grid-row:1}.grimoire-book-page{padding:20px}.grimoire-book-top{align-items:flex-start;flex-direction:column}.grimoire-score-grid{grid-template-columns:1fr}.grimoire-form-grid{grid-template-columns:1fr}.grimoire-potion-row{align-items:flex-start;flex-wrap:wrap}.grimoire-potion-info{min-width:calc(100% - 65px)}.grimoire-potion-row>.grimoire-inline-actions{width:100%;justify-content:flex-end}.grimoire-cal-day{min-height:53px}.grimoire-cal-blank{min-height:53px}.grimoire-paper{padding:14px}.grimoire-controls select{max-width:50%;font-size:11px}.grimoire-entry-row{gap:8px}.grimoire-entry-row>.grimoire-btn{padding:7px}.grimoire-modal-backdrop{align-items:flex-start}.grimoire-modal{margin:auto 0;max-height:calc(100vh - 30px)}}
 @media(max-width:420px){.grimoire-ritual-grid{grid-template-columns:1fr 1fr;gap:8px}.grimoire-ritual-card-body{padding:9px}.grimoire-ritual-card-body h3{font-size:18px}.grimoire-cal-day strong{font-size:16px}.grimoire-cal-score{font-size:8px}.grimoire-tabs button{padding:8px 12px}.grimoire-book-page>h2{font-size:30px}}
+
+/* ---- La carta de hoy en el diario ---- */
+.grimoire-field select{width:100%;border:1px solid #d6cbb8;background:#fffaf0;border-radius:11px;padding:10px 12px;color:#342b32;font:13px "DM Sans",sans-serif}
+.grimoire-tarot-meaning{font-size:11px;line-height:1.55;color:#76547d;font-style:italic;margin:7px 0 0}
+.grimoire-tarot-hint-btn{margin-top:9px}
+.grimoire-tarot-hint-note{font-size:9px;color:#8a7b70;margin:6px 0 0}
+.grimoire-tarot-hints{display:flex;flex-direction:column;gap:6px;margin-top:9px}
+.grimoire-tarot-hint-title{font-size:10px;color:#685d58;margin:0}
+.grimoire-tarot-hint-empty{font-size:11px;color:#8a7b70;margin:0}
+.grimoire-tarot-suggestion{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.grimoire-tarot-suggestion strong{font:600 15px "Cormorant Garamond",serif;color:#501d5b}
+.grimoire-tarot-suggestion span{font-size:10px;color:#82766e;font-weight:400}
+.grimoire-tarot-detail{margin:14px 0 0;padding:12px 14px;border:1px solid #e0d4c3;border-radius:13px;background:#fbf6eb}
+.grimoire-tarot-detail p{font-size:12px;color:#51454a;margin:5px 0 0;line-height:1.6}
+.grimoire-tarot-detail strong{color:#501d5b}
