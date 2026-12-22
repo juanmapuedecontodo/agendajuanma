@@ -1,0 +1,94 @@
+/* LECTURAS — estilos aislados del resto de la Mansión */
+.lecturas-shell{--l-ink:#342b32;--l-purple:#501d5b;--l-purple2:#76547d;--l-muted:#82766e;--l-paper:#f7f0e2;--l-paper2:#eee3d0;--l-line:rgba(78,56,48,.17);--l-gold:#b99a62;color:var(--l-ink);padding-bottom:26px}
+.lecturas-header{position:relative;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:27px 30px;margin:2px 0 17px;border-radius:23px;overflow:hidden;color:#f5ead8;background:radial-gradient(circle at 85% 20%,#a78aab44,transparent 32%),linear-gradient(125deg,#1d2b1f,#14532d 62%,#2a6b44);box-shadow:0 12px 30px #213b2a22}
+.lecturas-header:after{content:"❦";position:absolute;right:105px;top:-35px;font:130px "Cormorant Garamond",serif;color:#f3e7d51a}.lecturas-header h1{font:700 clamp(34px,5vw,47px) "Cormorant Garamond",serif;margin:3px 0 0;letter-spacing:.025em}.lecturas-header p{margin:4px 0 0;color:#dce8dc;font-size:12px}.lecturas-eyebrow{display:block;font-size:9px;letter-spacing:.19em;text-transform:uppercase;color:#b9d1b9;font-weight:700}.lecturas-sigil{width:62px;height:62px;border:1px solid #e8d9c477;border-radius:50%;display:grid;place-items:center;font:36px "Cormorant Garamond";color:#e8d9c4;background:#ffffff0b;flex:none}
+.lecturas-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:8px 2px 15px}.lecturas-section-head h2{font:600 32px "Cormorant Garamond";color:var(--l-purple);margin:4px 0}.lecturas-section-head h3{font:600 25px "Cormorant Garamond";color:var(--l-purple);margin:4px 0}.lecturas-section-head p{font-size:12px;color:var(--l-muted);margin:3px 0}
+.lecturas-btn{border:1px solid #cbbda9;border-radius:11px;padding:9px 12px;background:#fffaf0;color:#60456a;font-size:11px;font-weight:600;transition:.18s}.lecturas-btn:hover{transform:translateY(-1px);box-shadow:0 5px 12px #501d5b14}.lecturas-btn.primary{background:var(--l-purple);color:#f7efdf;border-color:var(--l-purple)}.lecturas-btn.danger{color:#985c58}
+.lecturas-note{font-size:11px;color:#8a7b70;line-height:1.5;background:#eee4d4;padding:10px 12px;border-radius:11px;margin:0 0 14px}
+.lecturas-empty{padding:22px 16px;text-align:center;color:#8b7c72;font-size:12px;line-height:1.7;border:1px dashed var(--l-line);border-radius:14px}
+.lecturas-loading{padding:50px 15px;text-align:center;color:#76547d}.lecturas-loading span{font:40px "Cormorant Garamond"}
+
+/* ---- La estantería ---- */
+.lecturas-shelf-scroll{overflow-x:auto;scrollbar-width:thin;padding:6px 2px 0}
+.lecturas-shelf{display:flex;align-items:flex-end;gap:12px;min-height:236px;padding:10px 16px 0;background:linear-gradient(180deg,#2c2417 0%,#4a3520 18%,#5d4227 100%);border-radius:14px 14px 0 0;box-shadow:inset 0 2px 0 #ffffff14,inset 0 -8px 18px #00000030}
+.lecturas-shelf-board{height:15px;background:linear-gradient(180deg,#7a5636,#5f4227 70%,#4c3420);border-radius:3px;box-shadow:0 8px 16px #40382733;margin-bottom:20px}
+.lecturas-shelf-book{display:flex;flex-direction:column;align-items:center;gap:7px;flex:none;padding-bottom:0}
+.lecturas-shelf-caption{font-size:9px;color:#8a7b70;white-space:nowrap}
+
+/* ---- El lomo ---- */
+.lecturas-spine{position:relative;width:54px;height:208px;flex:none;border-radius:4px 4px 2px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:inset 3px 0 5px #ffffff1f,inset -4px 0 6px #00000040,3px 5px 12px #00000030;overflow:hidden}
+.lecturas-spine.large{width:76px;height:280px;cursor:default}
+.lecturas-spine-title{writing-mode:vertical-rl;font:600 16px "Cormorant Garamond",serif;letter-spacing:.05em;text-align:center;max-height:150px;overflow:hidden}
+.lecturas-spine.large .lecturas-spine-title{font-size:21px;max-height:200px}
+.lecturas-spine-author{writing-mode:vertical-rl;font:500 10px "DM Sans",sans-serif;letter-spacing:.08em;opacity:.75;text-align:center;max-height:110px;overflow:hidden}
+.lecturas-spine-plain:before,.lecturas-spine-plain:after{content:"";position:absolute;left:7px;right:7px;height:1px;background:currentColor;opacity:.45}
+.lecturas-spine-plain:before{top:11px}.lecturas-spine-plain:after{bottom:11px}
+.lecturas-spine-bands:before,.lecturas-spine-bands:after{content:"";position:absolute;left:0;right:0;height:5px;background:linear-gradient(90deg,transparent,#e8c87a 18%,#e8c87a 82%,transparent);opacity:.9}
+.lecturas-spine-bands:before{top:14px}.lecturas-spine-bands:after{bottom:14px}
+.lecturas-spine-minimal .lecturas-spine-title{font-size:13px;letter-spacing:.09em}
+
+/* ---- La vista del libro ---- */
+.lecturas-back{border:0;background:transparent;color:#76547d;font-size:13px;font-weight:700;padding:4px 0 12px}
+.lecturas-book-head{display:flex;gap:22px;align-items:flex-start;background:linear-gradient(145deg,#fbf6ebed,#eee5d5ed);border:1px solid #fff9;border-radius:20px;padding:22px;box-shadow:0 6px 22px #4038270c;margin-bottom:16px}
+.lecturas-book-info{flex:1;min-width:0}
+.lecturas-book-info h2{font:600 32px "Cormorant Garamond",serif;color:var(--l-purple);margin:6px 0 2px;line-height:1.1}
+.lecturas-book-author{font:600 17px "Cormorant Garamond",serif;color:#76547d;margin:0 0 8px}
+.lecturas-book-meta{font-size:12px;color:var(--l-muted);margin:3px 0}
+.lecturas-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;background:#e6ddca;font-size:10px;color:var(--l-purple)}
+.lecturas-progress{height:8px;background:#e6ddca;border-radius:99px;overflow:hidden;margin:12px 0 4px}
+.lecturas-progress>div{height:100%;background:linear-gradient(90deg,#76547d,#b99a62);border-radius:99px;transition:width .4s ease}
+.lecturas-inline-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px}
+
+/* ---- Anotaciones ---- */
+.lecturas-add-card{background:linear-gradient(145deg,#fbf6ebed,#eee5d5ed);border:1px solid #fff9;border-radius:20px;padding:19px;box-shadow:0 6px 22px #4038270c;margin-bottom:18px}
+.lecturas-add-card h3{font:600 23px "Cormorant Garamond",serif;color:var(--l-purple);margin:0 0 12px}
+.lecturas-group{margin-bottom:22px}
+.lecturas-entry-list{display:grid;gap:10px}
+.lecturas-entry{background:#f8f0e2;border:1px solid #fff;border-radius:16px;padding:16px 17px;box-shadow:0 5px 14px #4038270a}
+.lecturas-entry h4{font:600 20px "Cormorant Garamond",serif;color:var(--l-purple);margin:0 0 4px}
+.lecturas-entry-meta{font-size:10px;color:#98749f;letter-spacing:.06em;text-transform:uppercase;margin:0 0 8px}
+.lecturas-entry-text{font-size:13px;line-height:1.75;color:#51454a;white-space:pre-line;overflow-wrap:anywhere}
+.lecturas-entry .lecturas-inline-actions{margin-top:10px}
+
+/* ---- Formularios ---- */
+.lecturas-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lecturas-form-grid .wide{grid-column:1/-1}
+.lecturas-field{margin:0}
+.lecturas-field>label{font-size:11px;color:#776b64;font-weight:600;display:block;margin-bottom:6px}
+.lecturas-field input,.lecturas-field select,.lecturas-field textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;border-radius:11px;padding:10px 12px;color:var(--l-ink);font:13px "DM Sans",sans-serif}
+.lecturas-field textarea{resize:vertical;min-height:90px}
+.lecturas-field small{display:block;color:#8a7b70;font-size:10px;margin-top:6px}
+.lecturas-progress-fields{display:flex;align-items:center;gap:7px}
+.lecturas-progress-fields input{flex:1;min-width:0;text-align:center}
+.lecturas-progress-fields span{color:var(--l-muted)}
+.lecturas-form-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:17px;padding-top:13px;border-top:1px solid #d8cbb8}
+.lecturas-palette{display:flex;flex-wrap:wrap;gap:9px}
+.lecturas-swatch{width:36px;height:36px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px #0003;cursor:pointer;padding:0}
+.lecturas-swatch.selected{outline:3px solid var(--l-purple);outline-offset:2px}
+.lecturas-spine-picker{display:flex;gap:7px;flex-wrap:wrap}
+.lecturas-spine-option{border:1px solid #cbbda9;background:#fffaf0;color:#60456a;padding:8px 13px;border-radius:99px;font-size:11px;cursor:pointer}
+.lecturas-spine-option.selected{background:#76547d;color:#fff;border-color:#76547d}
+.lecturas-preview{display:flex;justify-content:center;padding:14px;background:#eee4d4;border-radius:14px}
+.lecturas-preview .lecturas-spine{cursor:default}
+
+/* ---- Modal ---- */
+.lecturas-modal-backdrop{position:fixed;inset:0;z-index:100;background:#201728a8;backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:15px;overflow:auto}
+.lecturas-modal{position:relative;width:min(760px,100%);max-height:92vh;overflow:auto;background:#f5eddf;border:1px solid #fff9;border-radius:20px;padding:22px;box-shadow:0 25px 80px #0005}
+.lecturas-modal h2{font:600 29px "Cormorant Garamond";color:var(--l-purple);margin:4px 0 14px}
+.lecturas-close{border:0;border-radius:50%;width:34px;height:34px;background:#e9dfd0;color:#60456a;font-size:21px;flex:none}
+.lecturas-book-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lecturas-form-modal{width:min(680px,100%)}
+
+@media(max-width:760px){
+  .lecturas-header{padding:21px 19px}
+  .lecturas-book-head{flex-direction:row;padding:16px;gap:15px}
+  .lecturas-spine.large{width:64px;height:236px}
+  .lecturas-spine.large .lecturas-spine-title{font-size:18px}
+  .lecturas-book-info h2{font-size:26px}
+  .lecturas-form-grid{grid-template-columns:1fr}
+  .lecturas-form-grid .wide{grid-column:auto}
+  .lecturas-modal-backdrop{align-items:flex-start}
+  .lecturas-modal{margin:auto 0;max-height:calc(100vh - 30px)}
+  .lecturas-section-head{align-items:flex-start;flex-direction:column}
+  .lecturas-section-head>.lecturas-btn{align-self:stretch}
+}

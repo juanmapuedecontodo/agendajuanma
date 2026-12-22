@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=Kalam:wght@300;400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./fairy.css?v=20261203">
 <link rel="stylesheet" href="./grimoire.css?v=20261221">
+<link rel="stylesheet" href="./lecturas.css?v=20261223">
 <link rel="stylesheet" href="./health.css?v=20261203">
 <style>
 :root{--forest:#501d5b;--forest2:#68436f;--moss:#8a6591;--sage:#b9a1bd;--paper:#f1eadb;--paper2:#e8deca;--ink:#342f29;--muted:#827968;--gold:#b99a62;--plum:#59445e;--rose:#b77d78;--line:rgba(76,65,49,.16);--shadow:0 14px 40px rgba(43,39,30,.12);--radius:20px}
@@ -693,6 +694,9 @@ input,select,textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;bor
     <div id="musicList" class="stack" style="margin-top:14px"></div>
    </div>
   </section>
+  <section class="view" id="view-lecturas">
+   <div id="lecturasApp"></div>
+  </section>
  </main>
 </div>
 <nav class="nav" id="nav" hidden aria-label="Navegación principal">
@@ -706,6 +710,7 @@ input,select,textarea{width:100%;border:1px solid #d6cbb8;background:#fffaf0;bor
  <button data-go="grimoire"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.5-1.5-4-2-7-2v13c3 0 5.5.5 7 2 1.5-1.5 4-2 7-2V4c-3 0-5.5.5-7 2z"/><path d="M12 6v13"/></svg></span><span>Grimorio</span></button>
  <button data-go="tarot"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="6"/><path d="M8.5 19h7M10 16.5h4"/><path d="M9.5 10a2.5 2.5 0 0 1 2.5-2.5"/></svg></span><span>Tarot</span></button>
  <button data-go="music"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg></span><span>Música</span></button>
+ <button data-go="lecturas"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zm0 0a2 2 0 0 0 2 2h13"/><path d="M8 7h7M8 11h5"/></svg></span><span>Lecturas</span></button>
  <button data-go="health"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1.2-2.2 1.6 4 1.2-1.8H16"/></svg></span><span>Salud</span></button>
  <button data-go="settings"><span class="ico">⚙</span><span>Ajustes</span></button>
 </nav>
@@ -718,6 +723,7 @@ import { TAROT_CARDS, drawTarotCards } from './tarot.js';
 import { TAROT_STUDY } from './tarot-study.js';
 import { initFairy } from './fairy.js?v=20261203';
 import { initGrimoire } from './grimoire.js?v=20261221';
+import { initLecturas } from './lecturas.js?v=20261223';
 /* CONFIGURACIÓN: URL y clave pública de TU proyecto Supabase. Nunca pongas aquí service_role. */
 const SUPABASE_URL = 'https://qykrjqyrjltxyelbybvl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_GX9Uk67nW__qAJke1Qv3zA_4BjT3dF_';
@@ -738,6 +744,7 @@ const recoveryQueryParams = new URLSearchParams(location.search);
 let isPasswordRecovery = recoveryHashParams.get('type') === 'recovery' || recoveryQueryParams.get('type') === 'recovery';
 const fairyModule = initFairy({ supabase, getUserId: () => session?.user?.id });
 const grimoireModule = initGrimoire({ supabase, getUserId: () => session?.user?.id, toast });
+const lecturasModule = initLecturas({ supabase, getUserId: () => session?.user?.id, toast });
 // Salud se carga aparte: si falta health.js, el resto de la app sigue funcionando.
 let healthModule = { onOpen(){ toast('Salud no está disponible: no se encuentra health.js en el servidor'); }, reset(){} };
 import('./health.js?v=20261203').then(m => { healthModule = m.initHealth({ supabase, getUserId: () => session?.user?.id, toast }); }).catch(err => console.error('No se pudo cargar health.js', err));
@@ -823,7 +830,7 @@ async function loadAll(){
  }catch(err){console.error(err);toast('No se pudieron cargar los datos: '+err.message)}
 }
 function renderAll(){renderHome();renderCalendar();renderTasks();renderEconomy();renderWork();renderBirthdays();renderShopping();renderMusic()}
-function go(view){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('#view-'+view)?.classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.go===view));if(view==='agenda')renderCalendar();if(view==='grimoire')grimoireModule.onOpen();if(view==='health')healthModule.onOpen();window.scrollTo({top:0,behavior:'smooth'})}
+function go(view){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$('#view-'+view)?.classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.go===view));if(view==='agenda')renderCalendar();if(view==='grimoire')grimoireModule.onOpen();if(view==='lecturas')lecturasModule.onOpen();if(view==='health')healthModule.onOpen();window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
 $('#searchOpen').onclick=()=>go('search');
 $('#quickAdd').onclick=()=>openForm('event');
@@ -2016,7 +2023,7 @@ document.addEventListener('click',async e=>{const ed=e.target.closest('[data-edi
 });
 $('#saveSettings').onclick=async()=>{const {error}=await supabase.from('user_settings').update({first_day_of_week:Number($('#firstDay').value)}).eq('user_id',session.user.id);if(error)toast(error.message);else{toast('Preferencias guardadas');await loadAll()}};
 $('#logoutBtn').onclick=async()=>{await supabase.auth.signOut();showLogin('Has cerrado la sesión.')};
-$('#exportBtn').onclick=()=>{const data={exported_at:new Date().toISOString(),events,tasks,transactions,transfers,openings,workShifts,contacts,settings,shoppingItems,musicTracks};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='grimorio-copia-'+today()+'.json';a.click();URL.revokeObjectURL(url)};
+$('#exportBtn').onclick=()=>{const data={exported_at:new Date().toISOString(),events,tasks,transactions,transfers,openings,workShifts,contacts,settings,shoppingItems,musicTracks,...(lecturasModule.exportData?lecturasModule.exportData():{})};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='grimorio-copia-'+today()+'.json';a.click();URL.revokeObjectURL(url)};
 $('#balanceBtn').onclick=()=>{const start=prompt('Fecha inicial (AAAA-MM-DD)',today().slice(0,7)+'-01');if(!start)return;const end=prompt('Fecha final (AAAA-MM-DD)',today());if(!end)return;const list=transactions.filter(x=>x.transaction_date>=start&&x.transaction_date<=end);const i=list.filter(x=>x.transaction_type==='income').reduce((s,x)=>s+Number(x.amount),0),o=list.filter(x=>x.transaction_type==='expense').reduce((s,x)=>s+Number(x.amount),0);alert(`Balance ${start} a ${end}\\nIngresos: ${money(i)}\\nGastos: ${money(o)}\\nResultado: ${money(i-o)}`)};
 $('#doSearch').onclick=()=>{const q=$('#globalSearch').value.trim().toLocaleLowerCase('es');if(!q)return;const groups=[['Eventos',events.filter(x=>(x.title||'').toLocaleLowerCase('es').includes(q))],['Tareas',tasks.filter(x=>x.title.toLocaleLowerCase('es').includes(q))],['Trabajo',workShifts.filter(x=>x.title.toLocaleLowerCase('es').includes(q))],['Movimientos',transactions.filter(x=>x.concept.toLocaleLowerCase('es').includes(q))],['Cumpleaños',contacts.filter(x=>x.name.toLocaleLowerCase('es').includes(q))]];$('#searchResults').innerHTML=groups.map(([name,arr])=>`<h3>${name}</h3>${arr.length?arr.map(x=>`<div class="item"><div class="item-main"><div class="item-title">${esc(x.title||x.name||x.concept)}</div><div class="item-sub">${fmtDate(x.event_date||x.due_date||x.shift_date||x.transaction_date||x.birth_date)}</div></div></div>`).join(''):'<p class="tiny">Sin resultados.</p>'}`).join('')};
 boot();
