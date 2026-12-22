@@ -55,6 +55,23 @@
 .lecturas-entry-text{font-size:13px;line-height:1.75;color:#51454a;white-space:pre-line;overflow-wrap:anywhere}
 .lecturas-entry .lecturas-inline-actions{margin-top:10px}
 
+/* ---- Diccionario personal ---- */
+.lecturas-tabs{display:flex;gap:6px;margin:0 2px 16px}
+.lecturas-tab{flex:1;border:1px solid #d6cbb8;background:#f8f0e2;color:#60456a;padding:10px 12px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer}
+.lecturas-tab.active{background:var(--l-purple);border-color:var(--l-purple);color:#f7efdf}
+.lecturas-word-list{display:grid;gap:8px}
+.lecturas-word-row{display:grid;gap:2px;text-align:left;background:#f8f0e2;border:1px solid #fff;border-radius:14px;padding:13px 15px;box-shadow:0 4px 12px #4038270a;cursor:pointer;width:100%}
+.lecturas-word-row:hover{transform:translateY(-1px);box-shadow:0 6px 16px #501d5b14}
+.lecturas-word-name{font:600 20px "Cormorant Garamond",serif;color:var(--l-purple)}
+.lecturas-word-meaning{font-size:12px;line-height:1.5;color:#51454a;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lecturas-word-book{font-size:10px;color:#98749f;letter-spacing:.05em}
+.lecturas-word-detail{background:linear-gradient(145deg,#fbf6ebed,#eee5d5ed);border:1px solid #fff9;border-radius:20px;padding:22px;box-shadow:0 6px 22px #4038270c}
+.lecturas-word-detail h2{font:600 36px "Cormorant Garamond",serif;color:var(--l-purple);margin:8px 0 10px;line-height:1.1}
+.lecturas-word-meaning-full{font-size:14px;line-height:1.8;color:#51454a;white-space:pre-line;overflow-wrap:anywhere;margin:0 0 12px}
+.lecturas-word-example{background:#f8f0e2;border-left:3px solid var(--l-gold);border-radius:0 12px 12px 0;padding:12px 14px;margin:0 0 12px}
+.lecturas-word-example span{font-size:10px;color:#98749f;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+.lecturas-word-example p{font-size:13px;line-height:1.7;color:#51454a;margin:5px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+
 /* ---- Formularios ---- */
 .lecturas-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow-y:auto;min-height:0;flex:1 1 auto;scrollbar-width:thin;padding-right:2px}
 .lecturas-form-grid .wide{grid-column:1/-1}

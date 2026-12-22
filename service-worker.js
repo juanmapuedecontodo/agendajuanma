@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "mi-agenda-shell-v7";
+const CACHE_NAME = "mi-agenda-shell-v8";
 
 const APP_SHELL = [
   "/",

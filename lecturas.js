@@ -11,9 +11,9 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
   if (!root) return { onOpen() {}, exportData() { return {}; } };
 
   const state = {
-    ready: false, tablesMissing: false,
-    books: [], entries: [],
-    view: 'shelf', openBookId: null,
+    ready: false, tablesMissing: false, dictionaryMissing: false,
+    books: [], entries: [], words: [],
+    view: 'shelf', openBookId: null, openWordId: null, fromDictionary: false,
   };
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -111,8 +111,68 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
       state.entries = [];
       state.tablesMissing = true;
     }
+    try {
+      const { data: words, error: wordsError } = await supabase.from('dictionary_words').select('*').order('word', { ascending: true });
+      if (wordsError) throw wordsError;
+      state.words = words || [];
+      state.dictionaryMissing = false;
+    } catch (error) {
+      // La tabla del diccionario aún no existe: el diccionario se muestra
+      // vacío con su aviso, sin romper la estantería.
+      console.warn('El diccionario aún no está creado en la base de datos', error);
+      state.words = [];
+      state.dictionaryMissing = true;
+    }
     state.ready = true;
+    // Las anotaciones de vocabulario de los libros se reúnen solas en el
+    // diccionario la primera vez que se abre Lecturas (sin duplicar).
+    await importVocabularyWords();
     render();
+  }
+
+  // ---- Diccionario: importar el vocabulario de los libros ----
+  // Solo importa títulos que son una palabra suelta («perorar»): una
+  // anotación titulada «Palabras y vocabulario» es una nota, no una
+  // palabra, y no se importa. Si el contenido termina con la nota personal
+  // «La encontré leyendo…», esa parte no es el significado: se queda solo
+  // en el libro y el diccionario guarda el significado limpio.
+  const WORD_LIKE = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ'-]+$/;
+  function splitVocabularyMeaning(content) {
+    const text = String(content || '').trim();
+    if (!text) return '';
+    const marker = 'La encontré leyendo';
+    const i = text.indexOf(marker);
+    return (i >= 0 ? text.slice(0, i) : text).trim();
+  }
+  async function importVocabularyWords() {
+    if (state.dictionaryMissing || !state.entries.length) return;
+    const known = new Set(state.words.map(w => String(w.word || '').trim().toLowerCase()));
+    const seen = new Set();
+    const pending = [];
+    for (const e of state.entries) {
+      if (e.entry_type !== 'vocabulary') continue;
+      const word = String(e.title || '').trim();
+      if (!WORD_LIKE.test(word)) continue;
+      const key = word.toLowerCase();
+      if (known.has(key) || seen.has(key)) continue;
+      const meaning = splitVocabularyMeaning(e.content);
+      if (!meaning) continue;
+      seen.add(key);
+      pending.push({ word, meaning, book_id: e.book_id || null, added_date: e.entry_date || null });
+    }
+    if (!pending.length) return;
+    for (const row of pending) {
+      try {
+        const { error } = await supabase.from('dictionary_words').insert({ ...row, user_id: userId() });
+        if (error) throw error;
+      } catch (error) {
+        console.warn('No se pudo importar la palabra al diccionario', row.word, error);
+      }
+    }
+    try {
+      const { data: words, error } = await supabase.from('dictionary_words').select('*').order('word', { ascending: true });
+      if (!error) state.words = words || [];
+    } catch (error) { console.warn('No se pudo releer el diccionario', error); }
   }
 
   function bookEntries(bookId) {
@@ -144,6 +204,13 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     </div>`;
   }
 
+  function tabsHtml(active) {
+    return `<div class="lecturas-tabs" role="tablist">
+      <button class="lecturas-tab${active === 'shelf' ? ' active' : ''}" data-action="show-shelf" role="tab">Estantería</button>
+      <button class="lecturas-tab${active === 'dictionary' ? ' active' : ''}" data-action="show-dictionary" role="tab">Diccionario${state.words.length ? ` (${state.words.length})` : ''}</button>
+    </div>`;
+  }
+
   function spineHtml(book, size) {
     const ink = inkColor(book.color);
     const large = size === 'large';
@@ -167,7 +234,7 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     </div></div><div class="lecturas-shelf-board"></div>` : '';
     const empty = books.length ? '' : `<div class="lecturas-empty">Aún no hay libros en la estantería.<br>Añade el primero y empieza tu cuaderno de lectura.</div>`;
     const missing = state.tablesMissing ? `<p class="lecturas-note">La estantería aún no está creada en la base de datos. Cuando se cree, tus libros aparecerán aquí.</p>` : '';
-    return `${missing}
+    return `${tabsHtml('shelf')}${missing}
     <div class="lecturas-section-head">
       <div><h2>Tu estantería</h2><p>${books.length ? `${books.length} ${books.length === 1 ? 'libro' : 'libros'} en tu cuaderno` : 'Tu rincón de lectura'}</p></div>
       <button class="lecturas-btn primary" data-action="new-book">＋ Añadir libro</button>
@@ -254,8 +321,116 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     </section>`).join('') : `<div class="lecturas-empty">Este libro aún no tiene anotaciones.<br>Empieza con una sesión de lectura, una cita o una pregunta.</div>`}`;
   }
 
+  // ---- Diccionario personal ----
+  function sortedWords() {
+    return [...state.words].sort((a, b) => String(a.word || '').localeCompare(String(b.word || ''), 'es', { sensitivity: 'base' }));
+  }
+  function bookById(id) { return state.books.find(b => b.id === id); }
+
+  function renderDictionary() {
+    const words = sortedWords();
+    const missing = state.dictionaryMissing
+      ? `<p class="lecturas-note">El diccionario aún no está creado en la base de datos. Cuando se cree la tabla, las palabras de vocabulario de tus libros aparecerán aquí solas.</p>` : '';
+    const form = state.dictionaryMissing ? '' : `<div class="lecturas-add-card">
+      <h3>Añadir una palabra</h3>
+      <form id="lecturasWordForm">
+        <div class="lecturas-form-grid">
+          <div class="lecturas-field"><label for="lecturasWordWord">Palabra</label>
+            <input id="lecturasWordWord" name="word" required maxlength="100" placeholder="La palabra nueva…" autocomplete="off">
+          </div>
+          <div class="lecturas-field"><label for="lecturasWordBook">Libro donde la encontraste (opcional)</label>
+            <select id="lecturasWordBook" name="book_id">
+              <option value="">Sin libro concreto</option>
+              ${state.books.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="lecturas-field wide"><label for="lecturasWordMeaning">Significado</label>
+            <textarea id="lecturasWordMeaning" name="meaning" required placeholder="Qué significa esta palabra…"></textarea>
+          </div>
+          <div class="lecturas-field wide"><label for="lecturasWordExample">Ejemplo o contexto (opcional)</label>
+            <textarea id="lecturasWordExample" name="example" placeholder="La frase del libro donde apareció…"></textarea>
+          </div>
+        </div>
+        <div class="lecturas-form-foot"><button class="lecturas-btn primary" type="submit">Añadir al diccionario</button></div>
+      </form>
+    </div>`;
+    const list = words.length ? `<div class="lecturas-word-list">
+      ${words.map(w => {
+        const book = w.book_id ? bookById(w.book_id) : null;
+        return `<button class="lecturas-word-row" data-action="open-word" data-id="${w.id}">
+          <span class="lecturas-word-name">${esc(w.word)}</span>
+          <span class="lecturas-word-meaning">${esc(w.meaning)}</span>
+          ${book ? `<span class="lecturas-word-book">De «${esc(book.title)}»</span>` : ''}
+        </button>`;
+      }).join('')}
+    </div>` : `<div class="lecturas-empty">Tu diccionario aún no tiene palabras.<br>Añade la primera cuando te encuentres una que te guste.</div>`;
+    return `${tabsHtml('dictionary')}${missing}
+    <div class="lecturas-section-head">
+      <div><h2>Diccionario personal</h2><p>${words.length ? `${words.length} ${words.length === 1 ? 'palabra' : 'palabras'} que has aprendido leyendo` : 'Las palabras nuevas que vas aprendiendo al leer'}</p></div>
+    </div>
+    ${form}${list}`;
+  }
+
+  function renderWord() {
+    const word = state.words.find(w => w.id === state.openWordId);
+    if (!word) { state.view = 'dictionary'; return renderDictionary(); }
+    const book = word.book_id ? bookById(word.book_id) : null;
+    return `<button class="lecturas-back" data-action="back-dictionary">‹ Volver al diccionario</button>
+    <div class="lecturas-word-detail">
+      <span class="lecturas-pill">Diccionario personal</span>
+      <h2>${esc(word.word)}</h2>
+      <p class="lecturas-word-meaning-full">${esc(word.meaning)}</p>
+      ${word.example ? `<div class="lecturas-word-example"><span>Ejemplo o contexto</span><p>${esc(word.example)}</p></div>` : ''}
+      ${book ? `<p class="lecturas-book-meta">La encontraste en «${esc(book.title)}»${book.author ? `, de ${esc(book.author)}` : ''}</p>
+      <div class="lecturas-inline-actions"><button class="lecturas-btn" data-action="open-book-from-word" data-id="${book.id}">Ver el libro</button></div>` : ''}
+      ${word.added_date ? `<p class="lecturas-book-meta">Añadida el ${fmtDate(word.added_date)}</p>` : ''}
+      <div class="lecturas-inline-actions">
+        <button class="lecturas-btn" data-action="edit-word" data-id="${word.id}">Editar palabra</button>
+        <button class="lecturas-btn danger" data-action="delete-word" data-id="${word.id}">Eliminar palabra</button>
+      </div>
+    </div>`;
+  }
+
+  function wordFormHtml(word) {
+    return `<div class="lecturas-modal-backdrop" data-action="close-form">
+      <section class="lecturas-modal lecturas-form-modal" data-stop>
+        <div class="lecturas-book-top">
+          <h2>Editar palabra</h2>
+          <button class="lecturas-close" data-action="close-form" aria-label="Cerrar">×</button>
+        </div>
+        <form id="lecturasEditWordForm" data-id="${word.id}">
+          ${word.added_date ? `<p class="lecturas-note">Añadida el ${fmtDate(word.added_date)}</p>` : ''}
+          <div class="lecturas-form-grid">
+            <div class="lecturas-field"><label for="lecturasEditWordWord">Palabra</label>
+              <input id="lecturasEditWordWord" name="word" required maxlength="100" value="${esc(word.word)}" autocomplete="off">
+            </div>
+            <div class="lecturas-field"><label for="lecturasEditWordBook">Libro donde la encontraste (opcional)</label>
+              <select id="lecturasEditWordBook" name="book_id">
+                <option value="">Sin libro concreto</option>
+                ${state.books.map(b => `<option value="${b.id}"${word.book_id === b.id ? ' selected' : ''}>${esc(b.title)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="lecturas-field wide"><label for="lecturasEditWordMeaning">Significado</label>
+              <textarea id="lecturasEditWordMeaning" name="meaning" required>${esc(word.meaning)}</textarea>
+            </div>
+            <div class="lecturas-field wide"><label for="lecturasEditWordExample">Ejemplo o contexto (opcional)</label>
+              <textarea id="lecturasEditWordExample" name="example">${esc(word.example || '')}</textarea>
+            </div>
+          </div>
+          <div class="lecturas-form-foot">
+            <button type="button" class="lecturas-btn" data-action="close-form">Cancelar</button>
+            <button class="lecturas-btn primary" type="submit">Guardar cambios</button>
+          </div>
+        </form>
+      </section>
+    </div>`;
+  }
+
   function render() {
-    root.innerHTML = shell(state.view === 'book' ? renderBook() : renderShelf());
+    if (state.view === 'book') root.innerHTML = shell(renderBook());
+    else if (state.view === 'word') root.innerHTML = shell(renderWord());
+    else if (state.view === 'dictionary') root.innerHTML = shell(renderDictionary());
+    else root.innerHTML = shell(renderShelf());
   }
 
   // ---- Formularios (libro) ----
@@ -452,6 +627,33 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     notify('Anotación añadida a tu cuaderno ✧');
   }
 
+  async function handleWordSubmit(form, isEdit) {
+    const data = new FormData(form);
+    const word = nullIfEmpty(data.get('word'));
+    const meaning = nullIfEmpty(data.get('meaning'));
+    if (!word) { notify('Escribe la palabra'); return; }
+    if (!meaning) { notify('Escribe su significado'); return; }
+    // Una palabra, una sola vez (sin distinguir mayúsculas y minúsculas).
+    const clash = state.words.find(w => String(w.word || '').trim().toLowerCase() === word.toLowerCase() && (!isEdit || w.id !== form.dataset.id));
+    if (clash) { notify(`«${clash.word}» ya está en tu diccionario`); return; }
+    const payload = {
+      word,
+      meaning,
+      example: nullIfEmpty(data.get('example')),
+      book_id: nullIfEmpty(data.get('book_id')),
+    };
+    if (isEdit) {
+      await saveRecord('dictionary_words', form.dataset.id, payload);
+      closeOverlays();
+      notify('Palabra actualizada ✧');
+      return;
+    }
+    // La fecha la pone la base de datos (el día en que se añade).
+    await saveRecord('dictionary_words', null, payload);
+    render();
+    notify('Palabra añadida a tu diccionario ✧');
+  }
+
   // ---- Eventos ----
   root.addEventListener('change', e => {
     if (e.target.id === 'lecturasEntryType') {
@@ -489,6 +691,18 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
       e.preventDefault();
       const submit = e.target.querySelector('[type="submit"]'); submit.disabled = true;
       try { await handleEntrySubmit(e.target, true); } catch (error) { console.error(error); notify('No se pudo guardar: ' + error.message); submit.disabled = false; }
+      return;
+    }
+    if (e.target.id === 'lecturasWordForm') {
+      e.preventDefault();
+      const submit = e.target.querySelector('[type="submit"]'); submit.disabled = true;
+      try { await handleWordSubmit(e.target, false); } catch (error) { console.error(error); notify('No se pudo guardar: ' + error.message); submit.disabled = false; }
+      return;
+    }
+    if (e.target.id === 'lecturasEditWordForm') {
+      e.preventDefault();
+      const submit = e.target.querySelector('[type="submit"]'); submit.disabled = true;
+      try { await handleWordSubmit(e.target, true); } catch (error) { console.error(error); notify('No se pudo guardar: ' + error.message); submit.disabled = false; }
     }
   });
   root.addEventListener('click', async e => {
@@ -499,9 +713,33 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     const action = b.dataset.action, id = b.dataset.id;
     try {
       if (action === 'close-form') { if (e.target === b || b.classList.contains('lecturas-close') || b.classList.contains('lecturas-btn')) closeOverlays(); return; }
+      if (action === 'show-shelf') { state.view = 'shelf'; state.openBookId = null; state.openWordId = null; state.fromDictionary = false; render(); return; }
+      if (action === 'show-dictionary') { state.view = 'dictionary'; state.openBookId = null; state.openWordId = null; render(); return; }
+      if (action === 'open-word') { state.view = 'word'; state.openWordId = id; render(); window.scrollTo({ top: 0 }); return; }
+      if (action === 'back-dictionary') { state.view = 'dictionary'; state.openWordId = null; render(); return; }
+      if (action === 'open-book-from-word') { state.view = 'book'; state.openBookId = id; state.fromDictionary = true; render(); window.scrollTo({ top: 0 }); return; }
+      if (action === 'edit-word') {
+        const word = state.words.find(x => x.id === id);
+        if (word) { closeOverlays(); openOverlay(wordFormHtml(word)); }
+        return;
+      }
+      if (action === 'delete-word') {
+        const word = state.words.find(x => x.id === id);
+        if (word && confirm(`¿Seguro que quieres eliminar «${word.word}» de tu diccionario? Esta acción no se puede deshacer.`)) {
+          await deleteRecord('dictionary_words', id);
+          state.view = 'dictionary'; state.openWordId = null; render();
+          notify('Palabra eliminada');
+        }
+        return;
+      }
       if (action === 'new-book') { openOverlay(bookFormHtml(null)); return; }
       if (action === 'open-book') { state.view = 'book'; state.openBookId = id; render(); window.scrollTo({ top: 0 }); return; }
-      if (action === 'back-shelf') { state.view = 'shelf'; state.openBookId = null; render(); return; }
+      if (action === 'back-shelf') {
+        state.openBookId = null;
+        if (state.fromDictionary) { state.view = 'dictionary'; state.fromDictionary = false; }
+        else state.view = 'shelf';
+        render(); return;
+      }
       if (action === 'edit-book') {
         const book = state.books.find(x => x.id === id);
         if (book) { closeOverlays(); openOverlay(bookFormHtml(book)); }
@@ -511,7 +749,7 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
         const book = state.books.find(x => x.id === id);
         if (book && confirm(`¿Seguro que quieres eliminar «${book.title}» y todas sus anotaciones? Esta acción no se puede deshacer.`)) {
           await deleteRecord('reading_books', id);
-          state.view = 'shelf'; state.openBookId = null; render();
+          state.view = 'shelf'; state.openBookId = null; state.fromDictionary = false; render();
           notify('Libro eliminado');
         }
         return;
@@ -574,6 +812,6 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
   return {
     async onOpen() { if (!state.ready) await loadAll(); else render(); },
     async refresh() { await loadAll(); },
-    exportData() { return { reading_books: state.books, reading_entries: state.entries }; },
+    exportData() { return { reading_books: state.books, reading_entries: state.entries, dictionary_words: state.words }; },
   };
 }
