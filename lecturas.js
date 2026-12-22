@@ -69,6 +69,30 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
   const paletteByHex = hex => PALETTE.find(c => c.hex === (hex || '').toLowerCase()) || PALETTE[0];
   const inkColor = hex => paletteByHex(hex).ink === 'dark' ? '#2a2118' : '#f2d492';
 
+  // ---- Texto del lomo ----
+  // A partir de SPINE_TITLE_MAX caracteres el título ya no cabe cómodo en
+  // el lomo: el formulario ofrece escribir un texto corto para el lomo.
+  const SPINE_TITLE_MAX = 20;
+  const spineText = book => (book.spine_title && String(book.spine_title).trim()) || book.title;
+  const spineSuggestion = title => {
+    const words = String(title || '').trim().split(/\s+/).filter(Boolean);
+    let out = '';
+    for (const w of words) {
+      const next = out ? out + ' ' + w : w;
+      if (next.length > 18 && out) break;
+      out = next;
+    }
+    return out;
+  };
+  const titleTooLong = title => [...String(title || '').trim()].length > SPINE_TITLE_MAX;
+  function spineFit(text, maxPx, maxFs, minFs) {
+    const len = Math.max(1, [...String(text ?? '')].length);
+    // En vertical cada carácter ocupa ~0,6em de alto: se encoge la letra
+    // para que quepa, con un mínimo legible; si aun así no cabe, el CSS
+    // recorta con puntos suspensivos y nada se descuadra.
+    return Math.max(minFs, Math.min(maxFs, Math.floor(maxPx / (len * 0.6))));
+  }
+
   // ---- Carga ----
   async function loadAll() {
     root.innerHTML = `<div class="lecturas-loading"><span>✧</span><p>Abriendo la estantería…</p></div>`;
@@ -122,10 +146,14 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
 
   function spineHtml(book, size) {
     const ink = inkColor(book.color);
-    const cls = `lecturas-spine lecturas-spine-${book.spine_style || 'plain'}${size === 'large' ? ' large' : ''}`;
+    const large = size === 'large';
+    const text = spineText(book);
+    const titleFs = spineFit(text, large ? 200 : 150, large ? 21 : 16, large ? 11 : 10);
+    const authorFs = book.author ? spineFit(book.author, large ? 150 : 110, 10, 8) : 10;
+    const cls = `lecturas-spine lecturas-spine-${book.spine_style || 'plain'}${large ? ' large' : ''}`;
     return `<div class="${cls}" style="background-color:${esc(book.color)};color:${ink}" role="button" tabindex="0" data-action="open-book" data-id="${book.id}" title="${esc(book.title)} — ${esc(book.author || '')}">
-      <span class="lecturas-spine-title">${esc(book.title)}</span>
-      ${book.spine_style !== 'minimal' && book.author ? `<span class="lecturas-spine-author">${esc(book.author)}</span>` : ''}
+      <span class="lecturas-spine-title" style="font-size:${titleFs}px">${esc(text)}</span>
+      ${book.spine_style !== 'minimal' && book.author ? `<span class="lecturas-spine-author" style="font-size:${authorFs}px">${esc(book.author)}</span>` : ''}
     </div>`;
   }
 
@@ -232,7 +260,7 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
 
   // ---- Formularios (libro) ----
   function bookFormHtml(book) {
-    const b = book || { title: '', author: '', device: '', started_date: '', finished_date: '', status: 'reading', color: PALETTE[0].hex, spine_style: 'plain' };
+    const b = book || { title: '', author: '', device: '', started_date: '', finished_date: '', status: 'reading', color: PALETTE[0].hex, spine_style: 'plain', spine_title: '' };
     const color = paletteByHex(b.color).hex;
     return `<div class="lecturas-modal-backdrop" data-action="close-form">
       <section class="lecturas-modal lecturas-form-modal" data-stop>
@@ -245,6 +273,10 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
             <div class="lecturas-field wide"><label for="lecturasBookTitle">Título</label>
               <input id="lecturasBookTitle" name="title" required maxlength="200" value="${esc(b.title)}" placeholder="El título del libro…" autocomplete="off">
             </div>
+            <div class="lecturas-field wide${(titleTooLong(b.title) || b.spine_title) ? '' : ' hidden'}" id="lecturasSpineTitleField"><label for="lecturasBookSpineTitle">Qué quieres que ponga en el lomo</label>
+              <input id="lecturasBookSpineTitle" name="spine_title" maxlength="60" value="${esc(b.spine_title || '')}" placeholder="p. ej. «${esc(spineSuggestion(b.title) || 'Nicolás San Norte')}»" autocomplete="off">
+              <small>El título es demasiado largo para el lomo: escribe aquí una versión corta, que es lo que se verá en la estantería.</small>
+            </div>
             <div class="lecturas-field"><label for="lecturasBookAuthor">Autor/a</label>
               <input id="lecturasBookAuthor" name="author" maxlength="200" value="${esc(b.author || '')}" placeholder="Quién lo escribió…" autocomplete="off">
             </div>
@@ -254,7 +286,7 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
             <div class="lecturas-field"><label for="lecturasBookStart">Fecha de inicio</label>
               <input id="lecturasBookStart" name="started_date" type="date" value="${esc(b.started_date || '')}">
             </div>
-            <div class="lecturas-field"><label for="lecturasBookEnd">Fecha de finalización</label>
+            <div class="lecturas-field${b.status === 'finished' ? '' : ' hidden'}" id="lecturasBookEndField"><label for="lecturasBookEnd">Fecha de finalización</label>
               <input id="lecturasBookEnd" name="finished_date" type="date" value="${esc(b.finished_date || '')}">
             </div>
             <div class="lecturas-field wide"><label for="lecturasBookStatus">Estado</label>
@@ -276,7 +308,7 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
               <input type="hidden" name="spine_style" id="lecturasBookSpine" value="${esc(b.spine_style || 'plain')}">
             </div>
             <div class="lecturas-field wide"><label>Vista previa del lomo</label>
-              <div class="lecturas-preview" id="lecturasSpinePreview">${spinePreviewHtml(b.title || 'Título', b.author || '', color, b.spine_style || 'plain')}</div>
+              <div class="lecturas-preview" id="lecturasSpinePreview">${spinePreviewHtml(b.title || 'Título', b.author || '', color, b.spine_style || 'plain', b.spine_title || '')}</div>
             </div>
           </div>
           <div class="lecturas-form-foot">
@@ -288,11 +320,14 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     </div>`;
   }
 
-  function spinePreviewHtml(title, author, color, style) {
+  function spinePreviewHtml(title, author, color, style, spineTitle) {
     const ink = inkColor(color);
+    const text = (spineTitle && String(spineTitle).trim()) || title;
+    const titleFs = spineFit(text, 200, 21, 11);
+    const authorFs = author ? spineFit(author, 150, 10, 8) : 10;
     return `<div class="lecturas-spine lecturas-spine-${style}" style="background-color:${esc(color)};color:${ink}">
-      <span class="lecturas-spine-title">${esc(title)}</span>
-      ${style !== 'minimal' && author ? `<span class="lecturas-spine-author">${esc(author)}</span>` : ''}
+      <span class="lecturas-spine-title" style="font-size:${titleFs}px">${esc(text)}</span>
+      ${style !== 'minimal' && author ? `<span class="lecturas-spine-author" style="font-size:${authorFs}px">${esc(author)}</span>` : ''}
     </div>`;
   }
 
@@ -359,18 +394,31 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
 
   async function handleBookSubmit(form) {
     const data = new FormData(form);
+    const status = data.get('status') || 'reading';
     const payload = {
       title: nullIfEmpty(data.get('title')),
+      spine_title: nullIfEmpty(data.get('spine_title')),
       author: nullIfEmpty(data.get('author')),
       device: nullIfEmpty(data.get('device')),
       started_date: nullIfEmpty(data.get('started_date')),
-      finished_date: nullIfEmpty(data.get('finished_date')),
-      status: data.get('status') || 'reading',
+      // La fecha de fin solo existe si el libro está terminado: si está
+      // leyendo o en pausa se guarda vacía, no la de hoy ni ninguna otra.
+      finished_date: status === 'finished' ? nullIfEmpty(data.get('finished_date')) : null,
+      status,
       color: data.get('color') || PALETTE[0].hex,
       spine_style: data.get('spine_style') || 'plain',
     };
     if (!payload.title) { notify('Escribe al menos el título del libro'); return; }
-    await saveRecord('reading_books', form.dataset.id || null, payload);
+    try {
+      await saveRecord('reading_books', form.dataset.id || null, payload);
+    } catch (error) {
+      // La columna spine_title aún no existe (falta ejecutar el SQL de
+      // Lecturas): se guarda el libro sin ella y el lomo usará el título.
+      if (String(error?.message || '').includes('spine_title')) {
+        const { spine_title, ...withoutSpine } = payload;
+        await saveRecord('reading_books', form.dataset.id || null, withoutSpine);
+      } else throw error;
+    }
     closeOverlays();
     state.view = 'shelf';
     render();
@@ -409,6 +457,19 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     if (e.target.id === 'lecturasEntryType') {
       const isSession = e.target.value === 'session';
       root.querySelectorAll('.lecturas-session-only').forEach(x => x.classList.toggle('hidden', !isSession));
+    }
+    if (e.target.id === 'lecturasBookStatus') {
+      const form = e.target.closest('form');
+      if (!form) return;
+      const isFinished = e.target.value === 'finished';
+      const endField = form.querySelector('#lecturasBookEndField');
+      if (endField) endField.classList.toggle('hidden', !isFinished);
+      if (!isFinished) {
+        // Al dejar de estar terminado, la fecha de fin se borra: no puede
+        // quedar una fecha de hoy (ni de ningún día) en un libro leyendo.
+        const endInput = form.querySelector('#lecturasBookEnd');
+        if (endInput) endInput.value = '';
+      }
     }
   });
   root.addEventListener('submit', async e => {
@@ -487,7 +548,14 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
   root.addEventListener('input', e => {
     const form = e.target.closest('#lecturasBookForm');
     if (!form) return;
-    if (['lecturasBookTitle', 'lecturasBookAuthor'].includes(e.target.id)) updateSpinePreview(form);
+    if (e.target.id === 'lecturasBookTitle') {
+      // El campo del texto del lomo aparece cuando el título es
+      // demasiado largo; si ya tiene un texto escrito, no se esconde.
+      const field = form.querySelector('#lecturasSpineTitleField');
+      const spineInput = form.querySelector('#lecturasBookSpineTitle');
+      if (field) field.classList.toggle('hidden', !titleTooLong(e.target.value) && !(spineInput && spineInput.value));
+    }
+    if (['lecturasBookTitle', 'lecturasBookAuthor', 'lecturasBookSpineTitle'].includes(e.target.id)) updateSpinePreview(form);
   });
 
   function updateSpinePreview(form) {
@@ -497,7 +565,10 @@ export function initLecturas({ supabase, getUserId, toast = () => {} }) {
     const author = form.querySelector('#lecturasBookAuthor').value.trim();
     const color = form.querySelector('#lecturasBookColor').value;
     const style = form.querySelector('#lecturasBookSpine').value;
-    preview.innerHTML = spinePreviewHtml(title, author, color, style);
+    const spineInput = form.querySelector('#lecturasBookSpineTitle');
+    const spineTitle = spineInput ? spineInput.value : '';
+    if (spineInput && !spineTitle) spineInput.placeholder = `p. ej. «${spineSuggestion(title) || 'Nicolás San Norte'}»`;
+    preview.innerHTML = spinePreviewHtml(title, author, color, style, spineTitle);
   }
 
   return {
